@@ -14,19 +14,26 @@ concurrency:
 jobs:
   analyze:
     name: CodeQL / ${{ matrix.language }}
-    runs-on: macos-26
+    runs-on: xcode-27
     timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
         language: [swift, c-cpp]
     env:
-      # Traced CodeQL builds require macOS and Xcode 26 or older.
-      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+      # The package requires Swift tools 6.4. Traced-build support on this
+      # newer Xcode must be qualified; do not bypass a failed security gate.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - name: Verify qualification toolchain
+        run: |
+          xcodebuild -version | tee "$RUNNER_TEMP/xcode-version.txt"
+          grep -Fx 'Xcode 27.2' "$RUNNER_TEMP/xcode-version.txt"
+          swift --version | tee "$RUNNER_TEMP/swift-version.txt"
+          grep -F 'Apple Swift version 6.4.2 ' "$RUNNER_TEMP/swift-version.txt"
       - name: Initialize CodeQL
         uses: github/codeql-action/init@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
         with:

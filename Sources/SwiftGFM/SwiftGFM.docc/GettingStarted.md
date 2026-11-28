@@ -4,7 +4,7 @@ Create an engine and choose the cmark backend configuration for your application
 
 ## Add the package
 
-SwiftGFM requires Swift 6.0 or newer. Add a package dependency and link
+The current package requires Swift tools 6.4 or newer (Swift language mode 6). The toolchain requirement does not itself set OS deployment targets. Add a package dependency and link
 the `SwiftGFM` product:
 
 ```swift

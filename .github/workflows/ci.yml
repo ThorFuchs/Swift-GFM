@@ -101,35 +101,6 @@ jobs:
       - run: swift test
       - run: swift test -c release
 
-  linux-swift-versions:
-    name: Linux / Swift ${{ matrix.swift }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # Official swift:<version>-noble OCI indexes, pinned by digest.
-          - swift: '6.0'
-            image: swift@sha256:f73bbe1acf48ee6b0b6764268e0e2bed2cdf29285abcc908320a68cbfd9d5b90
-          - swift: '6.1'
-            image: swift@sha256:42b58c8cff07f45e6f083ade65743b5b147d0c01d4370d602fcf3c7b37dc1cac
-          - swift: '6.2'
-            image: swift@sha256:3459518b2e723a7c363d0f8cfa44fc796c77ecd8c18e92fd10e6f92dd78c0b12
-          - swift: '6.3'
-            image: swift@sha256:1ba0416be43dc57ba6ff7d02114356cad1ab17364024b7669385e3fe41a224aa
-    container:
-      image: ${{ matrix.image }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Verify toolchain
-        run: |
-          swift --version | tee "$RUNNER_TEMP/swift-version.txt"
-          grep -F "Swift version ${{ matrix.swift }}" "$RUNNER_TEMP/swift-version.txt"
-      - run: swift test
-
   cross-compile:
     name: WASI and Static Linux SDK / Swift 6.4.2
     runs-on: ubuntu-24.04
