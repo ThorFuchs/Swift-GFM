@@ -109,9 +109,12 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
 
 @Test func mathASTPreservesContainerAndReferenceHierarchy() throws {
     let source =
-        "> [**$x$**][ref]\n>\n> $\n> y\n> $\n\n- $z$\n\n| H |\n| --- |\n| $no$ |\n\n"
+        "> [**$x$**][ref]\n>\n> $$\n> y\n> $$\n\n- $$z$$\n\n| H |\n| --- |\n| $no$ |\n\n"
         + "[ref]: /manual \"title\"\n"
-    let doc = try MarkdownEngine().parseRecognizingMath(source)
+    let engine = MarkdownEngine()
+    let doc = try engine.parseRecognizingMath(source)
+    let expected = try htmlMath(engine, source)
+    #expect(astMath(doc) == expected)
     #expect(doc.containsTablesWithoutMath)
     #expect(astMath(doc).map(\.literal) == ["x", "y\n", "z"])
     let quote = try #require(doc.root.children.first)
