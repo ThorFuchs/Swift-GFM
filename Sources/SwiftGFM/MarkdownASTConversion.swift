@@ -14,8 +14,7 @@ private struct Frame {
 func copyMarkdownTree(
     _ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits,
     mathOccurrence: (OpaquePointer) throws -> MarkdownMathOccurrence? = { _ in nil }
-) throws -> MarkdownNode
-{
+) throws -> MarkdownNode {
     var nodeCount = 0
     func frame(_ node: OpaquePointer, depth: Int) throws -> Frame {
         if let limit = limits.maximumASTDepth, depth > limit {
@@ -31,13 +30,15 @@ func copyMarkdownTree(
         if let math {
             guard child == nil else { throw MarkdownEngineError.invalidASTNode("math node has children") }
             // Legacy kind carries inert captured source, not an HTML sentinel.
-            kind = math.displayMode
+            kind =
+                math.displayMode
                 ? .customBlock(onEnter: math.source, onExit: "")
                 : .customInline(onEnter: math.source, onExit: "")
         } else {
             kind = try nodeKind(node)
         }
-        return Frame(kind: kind, range: includeSourcePositions ? sourceRange(node) : nil,
+        return Frame(
+            kind: kind, range: includeSourcePositions ? sourceRange(node) : nil,
             math: math, nextChild: child)
     }
     var stack = [try frame(root, depth: 1)]
@@ -51,7 +52,8 @@ func copyMarkdownTree(
             let completed = stack.removeLast()
             let nodeIndex = records.count
             records.append(
-                MarkdownNodeRecord(kind: completed.kind, range: completed.range, children: completed.children,
+                MarkdownNodeRecord(
+                    kind: completed.kind, range: completed.range, children: completed.children,
                     math: completed.math))
             if stack.isEmpty { return MarkdownNode(records: records, index: nodeIndex) }
             stack[stack.count - 1].children.append(nodeIndex)

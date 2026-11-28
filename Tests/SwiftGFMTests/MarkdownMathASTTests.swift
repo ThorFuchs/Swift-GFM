@@ -47,7 +47,8 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
     #expect(display.semanticKind == .displayMath(second))
     #expect(display.kind == .customBlock(onEnter: second.source, onExit: ""))
     #expect(display.children.isEmpty)
-    #expect(astMath(document) == (try htmlMath(engine, source)))
+    let expected = try htmlMath(engine, source)
+    #expect(astMath(document) == expected)
 }
 
 @Test func mathASTMatchesExistingRecognitionCorpus() throws {
@@ -102,12 +103,14 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
     let a = try engine.parse(ordinary)
     let b = try engine.parseRecognizingMath(ordinary)
     #expect(a.root == b.root)
-    #expect(a != b) // Distinct explicitly selected parse profiles.
+    #expect(a != b)  // Distinct explicitly selected parse profiles.
     #expect(try engine.render(source) == "<h1>A $x$ example</h1>\n<p>$$y$$</p>\n")
 }
 
 @Test func mathASTPreservesContainerAndReferenceHierarchy() throws {
-    let source = "> [**$x$**][ref]\n>\n> $$\n> y\n> $$\n\n- $$z$$\n\n| H |\n| --- |\n| $no$ |\n\n[ref]: /manual \"title\"\n"
+    let source =
+        "> [**$x$**][ref]\n>\n> $\n> y\n> $\n\n- $z$\n\n| H |\n| --- |\n| $no$ |\n\n"
+        + "[ref]: /manual \"title\"\n"
     let doc = try MarkdownEngine().parseRecognizingMath(source)
     #expect(doc.containsTablesWithoutMath)
     #expect(astMath(doc).map(\.literal) == ["x", "y\n", "z"])
@@ -120,7 +123,11 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
     #expect(strong.kind == .strong)
     #expect(strong.children.first?.math?.literal == "x")
     #expect(quote.children.last?.math?.displayMode == true)
-    #expect(doc.root.children.contains { if case .list = $0.kind { return true }; return false })
+    #expect(
+        doc.root.children.contains {
+            if case .list = $0.kind { return true }
+            return false
+        })
 }
 
 @Test func mathASTSharesMathErrorsAndEnforcesASTLimits() throws {
@@ -154,8 +161,9 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
     let other = try MarkdownEngine().parseRecognizingMath("$different$")
     #expect(astMath(other).first?.literal == "different")
     #expect(retained.math?.literal == "\\frac{1}{2}")
-    #expect(retained == (try extract()))
-    #expect(Set([retained, try extract()]).count == 1)
+    let repeated = try extract()
+    #expect(retained == repeated)
+    #expect(Set([retained, repeated]).count == 1)
 }
 
 @Test func mathASTManyOccurrencesAndFootnoteOrder() throws {
@@ -163,9 +171,10 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
     let document = try MarkdownEngine().parseRecognizingMath(source)
     let occurrences = astMath(document)
     #expect(occurrences.count == 2500)
-    #expect(occurrences.enumerated().allSatisfy { index, item in
-        item.index == index && item.literal == "x_\(index)"
-    })
+    #expect(
+        occurrences.enumerated().allSatisfy { index, item in
+            item.index == index && item.literal == "x_\(index)"
+        })
     let engine = MarkdownEngine(configuration: .init(options: [.footnotes]))
     for input in [
         "First[^note] and $x$.\n\n[^note]: A note with $y$.\n",
@@ -173,7 +182,8 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
     ] {
         let actual = astMath(try engine.parseRecognizingMath(input))
         #expect(actual.map(\.literal) == ["x", "y"])
-        #expect(actual == (try htmlMath(engine, input)))
+        let expected = try htmlMath(engine, input)
+        #expect(actual == expected)
     }
 }
 
@@ -185,7 +195,8 @@ private func htmlMath(_ engine: MarkdownEngine, _ source: String) throws -> [Mar
                 let source = "A $x_\(index)$"
                 let doc = try engine.parseRecognizingMath(source)
                 #expect(astMath(doc).map(\.literal) == ["x_\(index)"])
-                #expect(astMath(doc) == (try htmlMath(engine, source)))
+                let expected = try htmlMath(engine, source)
+                #expect(astMath(doc) == expected)
                 #expect(astMath(try engine.parse(source)).isEmpty)
             }
         }

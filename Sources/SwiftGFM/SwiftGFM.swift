@@ -352,7 +352,8 @@ public struct MarkdownEngine: Sendable {
                 return try copyMathOccurrence(context, index: index)
             }
             guard copied == swiftgfm_math_count(context) else { throw MarkdownMathError.invalidDocumentStream }
-            return MarkdownDocument(source: source, configuration: configuration, root: tree,
+            return MarkdownDocument(
+                source: source, configuration: configuration, root: tree,
                 mathRecognitionEnabled: true, containsTablesWithoutMath: swiftgfm_math_contains_table(context) != 0)
         }
     }
@@ -372,7 +373,8 @@ public struct MarkdownEngine: Sendable {
         guard let tex = swiftgfm_math_tex(context, index), let original = swiftgfm_math_original(context, index),
             let literal = String(validatingCString: tex), let fallback = String(validatingCString: original)
         else { throw MarkdownMathError.invalidDocumentStream }
-        return MarkdownMathOccurrence(index: index, literal: literal, source: fallback,
+        return MarkdownMathOccurrence(
+            index: index, literal: literal, source: fallback,
             displayMode: swiftgfm_math_display(context, index) != 0)
     }
 

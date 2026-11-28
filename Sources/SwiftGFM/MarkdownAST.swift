@@ -193,7 +193,8 @@ extension MarkdownNode: Hashable {
             let a = left.records[left.index]
             let b = right.records[right.index]
             guard a.kind == b.kind, a.range == b.range, a.math == b.math,
-                a.children.count == b.children.count else { return false }
+                a.children.count == b.children.count
+            else { return false }
             for (x, y) in zip(a.children, b.children) {
                 pending.append(
                     (MarkdownNode(records: left.records, index: x), MarkdownNode(records: right.records, index: y)))
@@ -230,9 +231,10 @@ public struct MarkdownDocument: Sendable, Hashable {
     /// Always false for the ordinary parse; not evidence of formulas in cells.
     public let containsTablesWithoutMath: Bool
 
-    init(source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
-        mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false)
-    {
+    init(
+        source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
+        mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false
+    ) {
         self.source = source
         self.configuration = configuration
         self.root = root
