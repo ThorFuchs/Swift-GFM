@@ -18,6 +18,7 @@ swiftgfm_math_context *swiftgfm_math_new(size_t source_size);
 int swiftgfm_math_attach(swiftgfm_math_context *context, swiftgfm_parser *parser);
 swiftgfm_node *swiftgfm_math_parse(swiftgfm_math_context *context, swiftgfm_parser *parser, const char *input, size_t length);
 int swiftgfm_math_prepare(swiftgfm_math_context *context, swiftgfm_node *root, const char *nonce);
+int swiftgfm_math_node_index(swiftgfm_math_context *context, swiftgfm_node *node, size_t *index);
 size_t swiftgfm_math_count(swiftgfm_math_context *context);
 int swiftgfm_math_contains_table(swiftgfm_math_context *context);
 const char *swiftgfm_math_tex(swiftgfm_math_context *context, size_t index);

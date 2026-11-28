@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
+- Add opt-in `MarkdownEngine.parseRecognizingMath(_:)`, exposing typed math leaves
+  through `MarkdownNode.semanticKind` and `math`. Both math profiles use the
+  existing parser extension; no HTML round trip in the AST path. Existing
+  `MarkdownNodeKind` cases, ordinary parse/render and backend pin remain unchanged.
+
 ## 1.1.0
 
 - Add `MarkdownEngine.renderRecognizingMath(_:)`, an opt-in HTML document

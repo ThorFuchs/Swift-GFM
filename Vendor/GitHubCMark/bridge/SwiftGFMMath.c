@@ -14,6 +14,7 @@ typedef struct {
   cmark_strbuf original;
   int display;
   int closed;
+  size_t occurrence_index;
 } math_item;
 
 typedef struct swiftgfm_math_context {
@@ -219,13 +220,31 @@ int swiftgfm_math_prepare(swiftgfm_math_context *ctx, cmark_node *root, const ch
       ctx->capacity = capacity;
     }
     ctx->items[ctx->count] = item;
-    char marker[128];
-    int n = snprintf(marker, sizeof(marker), "SWIFTGFMMATH%sZ%zuEND", nonce, ctx->count);
-    if (n < 0 || (size_t)n >= sizeof(marker) || !cmark_node_set_on_enter(node, marker)) { ctx->failed = 1; break; }
+    /* HTML rendering needs a marker; direct Swift AST copying does not.
+       Both projections share this validation and occurrence ordering. */
+    if (nonce) {
+      char marker[128];
+      int n = snprintf(marker, sizeof(marker), "SWIFTGFMMATH%sZ%zuEND", nonce, ctx->count);
+      if (n < 0 || (size_t)n >= sizeof(marker) || !cmark_node_set_on_enter(node, marker)) { ctx->failed = 1; break; }
+    }
+    item->occurrence_index = ctx->count;
     ctx->count++;
   }
   cmark_iter_free(iter);
   return ctx->failed;
+}
+/* Called only while the validated root and context are alive under the
+   Swift engine lock. Only the current extension's collected math items are
+   admitted. No marker text is interpreted as semantic identity. */
+int swiftgfm_math_node_index(swiftgfm_math_context *ctx, cmark_node *node, size_t *index) {
+  if (!ctx || ctx->failed || !node || !index) return 0;
+  cmark_node_type type = cmark_node_get_type(node);
+  if (type != CMARK_NODE_CUSTOM_INLINE && type != CMARK_NODE_CUSTOM_BLOCK) return 0;
+  math_item *item = cmark_node_get_user_data(node);
+  if (!item || item->occurrence_index >= ctx->count ||
+      ctx->items[item->occurrence_index] != item) return 0;
+  *index = item->occurrence_index;
+  return 1;
 }
 size_t swiftgfm_math_count(swiftgfm_math_context *ctx) { return ctx->count; }
 int swiftgfm_math_contains_table(swiftgfm_math_context *ctx) { return ctx->contains_table; }

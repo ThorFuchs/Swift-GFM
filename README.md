@@ -200,6 +200,11 @@ round-trip differences. See
 [testing and verification](Documentation/TESTING.md) for the comparisons with
 the upstream C executable.
 
+The unreleased typed math AST additionally offers `parseRecognizingMath(_:)`
+with `MarkdownNode.semanticKind` and `math`, without HTML serialization.
+See the mathematics guide. Existing exhaustive `MarkdownNodeKind` switches
+remain source-compatible.
+
 ## Versioning and API stability
 
 SwiftGFM follows [Semantic Versioning](https://semver.org) from 1.0.0. The

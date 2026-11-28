@@ -115,12 +115,32 @@ public enum MarkdownNodeKind: Sendable, Hashable {
     case footnoteReference(literal: String)
 }
 
+/// Semantic interpretation of a node in the ordinary or opt-in math AST.
+/// This additive view does not change the existing exhaustive MarkdownNodeKind
+/// catalogue. Ordinary nodes retain their original kind.
+public enum MarkdownSemanticKind: Sendable, Hashable {
+    /// A standard backend node, including ordinary custom nodes.
+    case markdown(MarkdownNodeKind)
+    /// A single-dollar formula captured by the parser.
+    case inlineMath(MarkdownMathOccurrence)
+    /// A display formula captured by the parser.
+    case displayMath(MarkdownMathOccurrence)
+}
+
 // Flat storage avoids recursive deallocation for deeply nested documents.
 // Each node value shares the same immutable, copy-on-write Array storage.
 struct MarkdownNodeRecord: Sendable {
     let kind: MarkdownNodeKind
     let range: MarkdownSourceRange?
     let children: [Int]
+    let math: MarkdownMathOccurrence?
+
+    init(kind: MarkdownNodeKind, range: MarkdownSourceRange?, children: [Int], math: MarkdownMathOccurrence? = nil) {
+        self.kind = kind
+        self.range = range
+        self.children = children
+        self.math = math
+    }
 }
 
 /// An immutable Swift value, with no pointer into the backend's C tree.
@@ -136,6 +156,14 @@ public struct MarkdownNode: Sendable {
 
     /// Typed node identity and properties.
     public var kind: MarkdownNodeKind { records[index].kind }
+    /// Formula payload for a node recognized by parseRecognizingMath, otherwise nil.
+    public var math: MarkdownMathOccurrence? { records[index].math }
+    /// Typed semantic view. Math nodes have inert custom kinds for legacy readers;
+    /// no caller needs to inspect a custom marker or parse HTML to identify math.
+    public var semanticKind: MarkdownSemanticKind {
+        guard let math else { return .markdown(kind) }
+        return math.displayMode ? .displayMath(math) : .inlineMath(math)
+    }
     /// The backend's source range, when requested and available.
     public var range: MarkdownSourceRange? { records[index].range }
     /// Child nodes in backend order. Access constructs an array of node values.
@@ -164,7 +192,8 @@ extension MarkdownNode: Hashable {
         while let (left, right) = pending.popLast() {
             let a = left.records[left.index]
             let b = right.records[right.index]
-            guard a.kind == b.kind, a.range == b.range, a.children.count == b.children.count else { return false }
+            guard a.kind == b.kind, a.range == b.range, a.math == b.math,
+                a.children.count == b.children.count else { return false }
             for (x, y) in zip(a.children, b.children) {
                 pending.append(
                     (MarkdownNode(records: left.records, index: x), MarkdownNode(records: right.records, index: y)))
@@ -180,6 +209,7 @@ extension MarkdownNode: Hashable {
             let record = records[current]
             hasher.combine(record.kind)
             hasher.combine(record.range)
+            hasher.combine(record.math)
             hasher.combine(record.children.count)
             pending.append(contentsOf: record.children.reversed())
         }
@@ -194,6 +224,21 @@ public struct MarkdownDocument: Sendable, Hashable {
     public let configuration: MarkdownConfiguration
     /// The root of the Swift-owned tree.
     public let root: MarkdownNode
+    /// True only for the explicitly selected math-recognizing AST profile.
+    public let mathRecognitionEnabled: Bool
+    /// A table was present in the math-aware parse, where cell math is excluded.
+    /// Always false for the ordinary parse; not evidence of formulas in cells.
+    public let containsTablesWithoutMath: Bool
+
+    init(source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
+        mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false)
+    {
+        self.source = source
+        self.configuration = configuration
+        self.root = root
+        self.mathRecognitionEnabled = mathRecognitionEnabled
+        self.containsTablesWithoutMath = containsTablesWithoutMath
+    }
 
     /// Walks in depth-first preorder. Children retain their backend order.
     public func walk<V: MarkdownVisitor>(_ visitor: inout V) {

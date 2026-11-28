@@ -64,6 +64,14 @@ GFM or CommonMark requirements. `render(_:as:)` still invokes cmark's renderers
 on a fresh C parse. There is no API to rewrite or render a Swift AST; rendering
 the original `document.source` is a separate parse, not rendering the snapshot.
 
+## Optional typed math semantics
+
+The unreleased `MarkdownEngine.parseRecognizingMath(_:)` API exposes math
+leaves through `MarkdownNode.semanticKind` and `MarkdownNode.math`.
+The existing `MarkdownNodeKind` catalogue is unchanged. See the
+[mathematics guide](MATHEMATICS.md) for the exact profile, fallback kind,
+source bytes and exclusions. Ordinary parsing remains the default.
+
 ## Source ranges
 
 Enable `.sourcePositions` on the engine to obtain ranges. Otherwise `range` is

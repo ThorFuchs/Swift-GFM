@@ -6,12 +6,15 @@ internal import GitHubCMark
 private struct Frame {
     let kind: MarkdownNodeKind
     let range: MarkdownSourceRange?
+    let math: MarkdownMathOccurrence?
     var nextChild: OpaquePointer?
     var children: [Int] = []
 }
 
-func copyMarkdownTree(_ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits) throws
-    -> MarkdownNode
+func copyMarkdownTree(
+    _ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits,
+    mathOccurrence: (OpaquePointer) throws -> MarkdownMathOccurrence? = { _ in nil }
+) throws -> MarkdownNode
 {
     var nodeCount = 0
     func frame(_ node: OpaquePointer, depth: Int) throws -> Frame {
@@ -22,9 +25,20 @@ func copyMarkdownTree(_ root: OpaquePointer, includeSourcePositions: Bool, limit
         if let limit = limits.maximumASTNodes, nodeCount > limit {
             throw MarkdownEngineError.resourceLimitExceeded(.astNodes, limit: limit, actual: nodeCount)
         }
-        return Frame(
-            kind: try nodeKind(node), range: includeSourcePositions ? sourceRange(node) : nil,
-            nextChild: swiftgfm_cmark_node_first_child(node))
+        let math = try mathOccurrence(node)
+        let child = swiftgfm_cmark_node_first_child(node)
+        let kind: MarkdownNodeKind
+        if let math {
+            guard child == nil else { throw MarkdownEngineError.invalidASTNode("math node has children") }
+            // Legacy kind carries inert captured source, not an HTML sentinel.
+            kind = math.displayMode
+                ? .customBlock(onEnter: math.source, onExit: "")
+                : .customInline(onEnter: math.source, onExit: "")
+        } else {
+            kind = try nodeKind(node)
+        }
+        return Frame(kind: kind, range: includeSourcePositions ? sourceRange(node) : nil,
+            math: math, nextChild: child)
     }
     var stack = [try frame(root, depth: 1)]
     var records: [MarkdownNodeRecord] = []
@@ -37,7 +51,8 @@ func copyMarkdownTree(_ root: OpaquePointer, includeSourcePositions: Bool, limit
             let completed = stack.removeLast()
             let nodeIndex = records.count
             records.append(
-                MarkdownNodeRecord(kind: completed.kind, range: completed.range, children: completed.children))
+                MarkdownNodeRecord(kind: completed.kind, range: completed.range, children: completed.children,
+                    math: completed.math))
             if stack.isEmpty { return MarkdownNode(records: records, index: nodeIndex) }
             stack[stack.count - 1].children.append(nodeIndex)
         }
