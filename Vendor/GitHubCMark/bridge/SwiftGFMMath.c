@@ -13,6 +13,7 @@ typedef struct {
   cmark_strbuf tex;
   cmark_strbuf original;
   int display;
+  int table_cell;
   int closed;
   size_t occurrence_index;
 } math_item;
@@ -29,6 +30,7 @@ typedef struct swiftgfm_math_context {
   size_t budget;
   int failed;
   int contains_table;
+  int allow_table_cells;
 } swiftgfm_math_context;
 
 static int ascii_space(unsigned char c) {
@@ -57,7 +59,8 @@ static cmark_node *math_inline(cmark_syntax_extension *ext, cmark_parser *parser
   swiftgfm_math_context *ctx = cmark_syntax_extension_get_private(ext);
   if (ctx->failed || ch != '$' || cmark_inline_parser_in_bracket(inlines, 1)) return NULL;
   const char *parent_type = cmark_node_get_type_string(parent);
-  if (parent_type && strcmp(parent_type, "table_cell") == 0) return NULL;
+  int in_table_cell = parent_type && strcmp(parent_type, "table_cell") == 0;
+  if (in_table_cell && !ctx->allow_table_cells) return NULL;
   cmark_chunk *chunk = cmark_inline_parser_get_chunk(inlines);
   int start = cmark_inline_parser_get_offset(inlines);
   if (start + 1 >= chunk->len || chunk->data[start + 1] == '$' ||
@@ -75,6 +78,9 @@ static cmark_node *math_inline(cmark_syntax_extension *ext, cmark_parser *parser
       cmark_node *node = cmark_node_new_with_mem(CMARK_NODE_CUSTOM_INLINE, parser->mem);
       math_item *item = make_item(parser->mem, 0);
       if (!node || !item) { if (node) cmark_node_free(node); if (item) free_item(parser->mem, item); ctx->failed = 1; return NULL; }
+      /* A table's own extension has already split and decoded this cell.
+         Retain that captured spelling and identify its provenance. */
+      item->table_cell = in_table_cell;
       cmark_strbuf_put(&item->tex, chunk->data + start + 1, i - start - 1);
       cmark_strbuf_put(&item->original, chunk->data + start, i - start + 1);
       item->closed = 1;
@@ -172,6 +178,10 @@ swiftgfm_math_context *swiftgfm_math_new(size_t source_size) {
   return ctx;
 }
 
+void swiftgfm_math_enable_table_cells(swiftgfm_math_context *ctx) {
+  ctx->allow_table_cells = 1;
+}
+
 int swiftgfm_math_attach(swiftgfm_math_context *ctx, cmark_parser *parser) {
   return cmark_parser_attach_syntax_extension(parser, ctx->extension);
 }
@@ -251,6 +261,7 @@ int swiftgfm_math_contains_table(swiftgfm_math_context *ctx) { return ctx->conta
 const char *swiftgfm_math_tex(swiftgfm_math_context *ctx, size_t i) { return (char *)cmark_strbuf_cstr(&ctx->items[i]->tex); }
 const char *swiftgfm_math_original(swiftgfm_math_context *ctx, size_t i) { return (char *)cmark_strbuf_cstr(&ctx->items[i]->original); }
 int swiftgfm_math_display(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->display; }
+int swiftgfm_math_is_table_cell(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->table_cell; }
 void swiftgfm_math_free(swiftgfm_math_context *ctx) {
   cmark_mem *mem = cmark_get_default_mem_allocator();
   if (!ctx) return;

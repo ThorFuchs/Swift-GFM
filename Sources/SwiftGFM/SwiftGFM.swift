@@ -336,8 +336,12 @@ public struct MarkdownEngine: Sendable {
     /// delimiter rules match the HTML math profile. Source positions remain
     /// raw backend coordinates and may be absent for synthetic math nodes.
     public func parseRecognizingMath(_ source: String) throws -> MarkdownDocument {
+        try parseMath(source, tableCells: .excluded)
+    }
+
+    func parseMath(_ source: String, tableCells: MarkdownTableMathPolicy) throws -> MarkdownDocument {
         try validateMathSource(source)
-        return try withParsedRoot(source, math: true) { _, root, _, _, context in
+        return try withParsedRoot(source, math: true, tableCells: tableCells) { _, root, _, _, context in
             guard let context else { throw MarkdownMathError.parserUnavailable }
             try checkMathStatus(swiftgfm_math_prepare(context, root, nil))
             var copied = 0
@@ -354,7 +358,9 @@ public struct MarkdownEngine: Sendable {
             guard copied == swiftgfm_math_count(context) else { throw MarkdownMathError.invalidDocumentStream }
             return MarkdownDocument(
                 source: source, configuration: configuration, root: tree,
-                mathRecognitionEnabled: true, containsTablesWithoutMath: swiftgfm_math_contains_table(context) != 0)
+                mathRecognitionEnabled: true,
+                containsTablesWithoutMath: tableCells == .excluded && swiftgfm_math_contains_table(context) != 0,
+                tableMathPolicy: tableCells)
         }
     }
 
@@ -375,7 +381,8 @@ public struct MarkdownEngine: Sendable {
         else { throw MarkdownMathError.invalidDocumentStream }
         return MarkdownMathOccurrence(
             index: index, literal: literal, source: fallback,
-            displayMode: swiftgfm_math_display(context, index) != 0)
+            displayMode: swiftgfm_math_display(context, index) != 0,
+            origin: swiftgfm_math_is_table_cell(context, index) != 0 ? .decodedTableCell : .documentSource)
     }
 
     /// Produce an HTML document stream with opt-in math positions kept separate.
@@ -385,9 +392,13 @@ public struct MarkdownEngine: Sendable {
     /// descriptions. Raw HTML must remain disabled. See the math guide for the
     /// exact delimiter rules and limitations. No caller callback runs under the lock.
     public func renderRecognizingMath(_ source: String) throws -> MarkdownMathDocument {
+        try renderMath(source, tableCells: .excluded)
+    }
+
+    func renderMath(_ source: String, tableCells: MarkdownTableMathPolicy) throws -> MarkdownMathDocument {
         try validateMathSource(source)
         let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "")
-        return try withParsedRoot(source, math: true) { parser, root, flags, _, context in
+        return try withParsedRoot(source, math: true, tableCells: tableCells) { parser, root, flags, _, context in
             guard let context else { throw MarkdownMathError.parserUnavailable }
             let status = nonce.withCString { swiftgfm_math_prepare(context, root, $0) }
             try checkMathStatus(status)
@@ -415,7 +426,9 @@ public struct MarkdownEngine: Sendable {
             }
             parts.append(.html(tail))
             return MarkdownMathDocument(
-                parts: parts, containsTablesWithoutMath: swiftgfm_math_contains_table(context) != 0)
+                parts: parts,
+                containsTablesWithoutMath: tableCells == .excluded && swiftgfm_math_contains_table(context) != 0,
+                tableMathPolicy: tableCells)
         }
     }
 
@@ -428,7 +441,7 @@ public struct MarkdownEngine: Sendable {
     }
 
     private func withParsedRoot<T>(
-        _ source: String, math: Bool,
+        _ source: String, math: Bool, tableCells: MarkdownTableMathPolicy = .excluded,
         _ body: (OpaquePointer, OpaquePointer, Int32, Int32, OpaquePointer?) throws -> T
     ) throws -> T {
         guard configuration.width >= 0, let width = Int32(exactly: configuration.width) else {
@@ -458,6 +471,9 @@ public struct MarkdownEngine: Sendable {
             let mathContext = math ? swiftgfm_math_new(source.utf8.count) : nil
             guard !math || mathContext != nil else { throw MarkdownMathError.parserUnavailable }
             defer { if let mathContext { swiftgfm_math_free(mathContext) } }
+            if let mathContext, tableCells == .decodedCellContent {
+                swiftgfm_math_enable_table_cells(mathContext)
+            }
             guard let parser = swiftgfm_cmark_parser_new(flags) else { throw MarkdownEngineError.parserUnavailable }
             defer { swiftgfm_cmark_parser_free(parser) }
             if let mathContext, swiftgfm_math_attach(mathContext, parser) == 0 {
