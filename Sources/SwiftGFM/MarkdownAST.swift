@@ -230,16 +230,20 @@ public struct MarkdownDocument: Sendable, Hashable {
     /// A table was present in the math-aware parse, where cell math is excluded.
     /// Always false for the ordinary parse; not evidence of formulas in cells.
     public let containsTablesWithoutMath: Bool
+    /// Selected cell-math policy; excluded for ordinary parses.
+    public let tableMathPolicy: MarkdownTableMathPolicy
 
     init(
         source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
-        mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false
+        mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false,
+        tableMathPolicy: MarkdownTableMathPolicy = .excluded
     ) {
         self.source = source
         self.configuration = configuration
         self.root = root
         self.mathRecognitionEnabled = mathRecognitionEnabled
         self.containsTablesWithoutMath = containsTablesWithoutMath
+        self.tableMathPolicy = tableMathPolicy
     }
 
     /// Walks in depth-first preorder. Children retain their backend order.
