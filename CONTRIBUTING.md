@@ -20,7 +20,7 @@ dependency graph.
 
 ## Set up
 
-Use Swift 6.0 or newer. No other dependency is needed for the library, CLI, or
+Use Swift tools 6.4 or newer (Swift language mode 6). No other dependency is needed for the library, CLI, or
 tests. The upstream comparison checks also need git, CMake, a C compiler, and
 Python 3.
 

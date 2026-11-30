@@ -5,6 +5,10 @@ backend. The checks below establish that fidelity and the package's own
 behavior. CI runs all of them; see [`.github/workflows/ci.yml`](../.github/workflows/ci.yml)
 for the exact jobs and toolchains.
 
+## Toolchain and platform policy
+
+The development baseline is Swift tools 6.4 or newer, with Swift 6 language mode. CI pins Swift 6.4.2, Xcode 27.2 and the corresponding cross-compilation SDKs. Older compiler jobs are retired; architecture, format, sanitizer, upstream parity, namespace, documentation and platform build checks remain. There is no new explicit package deployment floor. SDK builds do not prove minimum-OS runtime compatibility. CodeQL manual tracing on Xcode 27.2 is a separate security gate: the previously used Xcode 26.6 configuration supported an older manifest. A successful scan is required before release; do not treat a tracing incompatibility as a pass.
+
 ## Everyday checks
 
 These need only a Swift toolchain and Python 3 (standard library only):

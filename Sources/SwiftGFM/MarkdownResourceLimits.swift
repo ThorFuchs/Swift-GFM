@@ -23,7 +23,7 @@ public struct MarkdownResourceLimit: Sendable, Hashable, CustomStringConvertible
 /// Optional bounds checked by SwiftGFM; `nil` means no bound for that resource.
 ///
 /// Input size is checked before invoking cmark. AST node and depth bounds apply
-/// only to `parse(_:)` and are checked while copying the already-parsed C tree.
+/// to `parse(_:)` and `parseRecognizingMath(_:)` while copying the already-parsed C tree.
 /// They do not bound cmark's own allocation, rendered output, or execution time.
 public struct MarkdownResourceLimits: Sendable, Hashable {
     /// Maximum UTF-8 byte count in the original input; applies to parse and render.

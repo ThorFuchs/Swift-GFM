@@ -9,7 +9,7 @@ maintainer publishes each release explicitly.
 2. Move the "Unreleased" entries in [CHANGELOG.md](CHANGELOG.md) under the new
    version and merge that change to `main`.
 3. Confirm that CI passed for the exact release commit on `main`, including the
-   comparison with the upstream executable and the Swift version matrix.
+   comparison with the upstream executable, Swift 6.4 platform matrix and CodeQL security gates. Explicitly disclose a raised minimum Swift tools version in release notes and decide its release-version implications before tagging.
 4. Create and push an annotated tag at that commit:
 
    ```sh

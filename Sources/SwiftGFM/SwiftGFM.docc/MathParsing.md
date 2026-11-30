@@ -1,4 +1,4 @@
-# Optional math-aware HTML
+# Optional math-aware parsing
 
 Recognize selected dollar-delimited formulas before Markdown inline parsing.
 This API requires SwiftGFM 1.1.0 or newer.
@@ -38,3 +38,14 @@ but omits Markdown container prefixes. ``MarkdownMathOccurrence/source``
 includes delimiters for a readable, HTML-escaped fallback. Raw HTML passthrough
 and NUL input are rejected by this profile. Neither the result nor inserted
 renderer output is automatically sanitized. See <doc:ConcurrencyAndSecurity>.
+
+## Typed AST (unreleased)
+
+``MarkdownEngine/parseRecognizingMath(_:)`` returns the actual math-aware
+``MarkdownDocument`` without rendering HTML. Switch on
+``MarkdownNode/semanticKind`` for ``MarkdownSemanticKind``, or inspect
+``MarkdownNode/math`` for the formula payload. Standard node kinds are unchanged.
+The original source is retained, formula nodes are leaves, and backend source
+ranges may be absent. Both recognition paths share delimiter and error rules.
+Input and AST projection limits apply to this parse. Opt in explicitly;
+ordinary parse and render remain unchanged.

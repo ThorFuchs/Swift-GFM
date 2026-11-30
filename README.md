@@ -44,7 +44,7 @@ read-only.
 
 ## Requirements and installation
 
-SwiftGFM requires Swift 6.0 or newer and has no platform minimums.
+The current development candidate requires Swift tools 6.4 or newer (Swift 6 language mode). No explicit OS deployment minima are added by the package; effective deployment targets depend on the SDK and API availability. Published 1.1.0 retains its original Swift 6.0 tools requirement.
 
 | Platform | CI coverage |
 | --- | --- |
@@ -54,7 +54,7 @@ SwiftGFM requires Swift 6.0 or newer and has no platform minimums.
 | WebAssembly (WASI), Static Linux SDK (musl) | Build |
 | Android, Windows | Not tested |
 
-CI tests Swift 6.0 through 6.4 on Linux. See [testing and verification](Documentation/TESTING.md)
+CI qualifies Swift 6.4.2 on macOS and Linux (x86_64 and arm64), plus the WASI and static Linux SDK builds. See [testing and verification](Documentation/TESTING.md)
 for the checks and what they do not establish.
 
 Add the package to your `Package.swift`:
@@ -199,6 +199,11 @@ round-trip differences. See
 [bundled test coverage](Documentation/BUNDLED-CMARK-QA.md) and
 [testing and verification](Documentation/TESTING.md) for the comparisons with
 the upstream C executable.
+
+The unreleased typed math AST additionally offers `parseRecognizingMath(_:)`
+with `MarkdownNode.semanticKind` and `math`, without HTML serialization.
+See the mathematics guide. Existing exhaustive `MarkdownNodeKind` switches
+remain source-compatible.
 
 ## Versioning and API stability
 

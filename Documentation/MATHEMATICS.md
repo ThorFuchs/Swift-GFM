@@ -28,6 +28,43 @@ responsible for the safety of any inserted renderer output. On a renderer
 failure, escape `source` as HTML text before inserting it and report a
 diagnostic. No caller callback runs while SwiftGFM holds its parser lock.
 
+## Typed mathematical AST (unreleased)
+
+```swift
+let document = try MarkdownEngine().parseRecognizingMath("A $x^2$ example.\n")
+document.walk { node in
+    switch node.semanticKind {
+    case .inlineMath(let formula):
+        print("inline", formula.literal)
+    case .displayMath(let formula):
+        print("display", formula.literal)
+    case .markdown(let kind):
+        print(kind)
+    }
+    return .visitChildren
+}
+```
+
+This additional API selects the identical recognition profile and copies the
+actual C tree into immutable Swift storage. It does not render HTML, interpret
+sentinels, scan the original source again, or invoke a typesetter. Each formula
+is a leaf with `node.math` and `node.semanticKind`; its occurrence index follows
+backend preorder (including footnote ordering). The existing
+`MarkdownNodeKind` cases are unchanged. For a legacy consumer inspecting only
+`kind`, recognized math has an inert custom inline/block kind whose enter
+value is the captured delimited source and whose exit value is empty. This
+is fallback data, not HTML to emit without escaping.
+
+The original document source, configuration and all ordinary structural
+nodes are retained. `mathRecognitionEnabled` distinguishes the opt-in AST;
+`containsTablesWithoutMath` reports table presence in that profile. Formula
+payloads preserve captured UTF-8 bytes, not editable ranges. Range values are
+the existing raw backend coordinates, and synthetic inline math may lack them.
+Input, AST node and AST depth limits apply to the new AST operation. The
+ordinary `parse(_:)` and `render(_:as:)` remain unchanged. No automatic
+whole-document fallback: a caller explicitly chooses the ordinary parse if
+the math-aware profile throws. The HTML math profile remains available.
+
 ## Delimiters and precedence
 
 - Inline math is one line between single `$` characters. The first and last

@@ -1,6 +1,6 @@
 # Contributor instructions
 
-Use Swift 6.0 or newer, Swift language mode 6. Read README.md and the relevant
+Use Swift tools 6.4 or newer, Swift language mode 6. Keep toolchain requirements separate from OS deployment targets; do not raise deployment floors without a verified API or dependency requirement. Read README.md and the relevant
 guide in Documentation before changing behavior.
 
 - Keep one public library product, SwiftGFM, and one executable, swift-gfm,
