@@ -14,7 +14,10 @@ private func tableFormulaOccurrences(_ document: MarkdownDocument) -> [MarkdownM
 }
 
 @Test func tableMathOptInCapturesTypedInlineLeavesAfterGFMCellDecoding() throws {
-    let source = "Outside $outer$.\n\n| H | Image |\n| --- | --- |\n| $x^2$ | ![alt](/image) |\n| $a\\|b$ | " + String(repeating: "\u{60}", count: 1) + "$code$" + String(repeating: "\u{60}", count: 1) + " |\n"
+    let source =
+        "Outside $outer$.\n\n| H | Image |\n| --- | --- |\n| $x^2$ | ![alt](/image) |\n"
+        + "| $a\\|b$ | " + String(repeating: "\u{60}", count: 1) + "$code$"
+        + String(repeating: "\u{60}", count: 1) + " |\n"
     let engine = MarkdownEngine()
     let ordinary = try engine.parseRecognizingMath(source)
     #expect(ordinary.tableMathPolicy == .excluded)
@@ -32,7 +35,10 @@ private func tableFormulaOccurrences(_ document: MarkdownDocument) -> [MarkdownM
     #expect(values.map(\.index) == [0, 1, 2])
     #expect(values.allSatisfy { !$0.displayMode })
     let table = try #require(selected.root.children.last)
-    guard case .table = table.kind else { Issue.record("Expected table"); return }
+    guard case .table = table.kind else {
+        Issue.record("Expected table")
+        return
+    }
     let body = try #require(table.children.dropFirst().first)
     let cell = try #require(body.children.first)
     let node = try #require(cell.children.first)

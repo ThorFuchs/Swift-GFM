@@ -36,3 +36,20 @@ No implementation or producer qualification yet. No repin, merge or
 release. Follow CONTRIBUTING.md including swift format, DocC, actual
 independent backend parity and platform matrix. GREEN implementation
 belongs only in SwiftGFM's own optional bridge and Swift wrapper.
+
+## RED observed / GREEN candidate
+
+Exact RED 621c072f21e7e7fb172f50cfeb5c0d514abdbd86. Linux arm64
+job 141892568549 and macOS job 141892568693 compiled and reported
+69 tests, precisely the two new methods failing with 10 expected
+issues in each log. Linux x86_64 job 141892568808 failed the format
+lint before tests, so no x86_64 RED execution claim. WASI/static build
+passed; full release/sanitizer/backend comparison was not reached.
+GREEN fixes reported format locations without changing test assertions.
+Actual optional bridge flag permits table_cell inline recognition only
+for decodedCellContent; per-item origin is copied by both existing
+AST/HTML code paths. The old overloads explicitly use excluded.
+Ordinary parse/render and vendored src/extensions unchanged. No raw
+cell byte-range inference. Actual custom-node acceptance in table and
+HTML marker stream, lint and all normal qualification gates still
+need observed GREEN. No consumer pin or release authorization.

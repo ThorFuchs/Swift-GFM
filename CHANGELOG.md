@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
+- Candidate: add an explicit opt-in decoded GFM table-cell math policy and
+  captured-spelling provenance for typed math and HTML/math streams. Keep
+  existing excluded defaults and ordinary cmark behavior unchanged. Qualification pending.
+
 - Adopt Swift tools 6.4 as the minimum development/compiler requirement for the package and AST parity probe. Keep Swift 6 language mode and do not add OS deployment floors. Existing published tags are unchanged. CI retains platform, sanitizer, parity and security gates while retiring Swift 6.0–6.3 compiler jobs. Release version decision remains open.
 
 - Add opt-in `MarkdownEngine.parseRecognizingMath(_:)`, exposing typed math leaves

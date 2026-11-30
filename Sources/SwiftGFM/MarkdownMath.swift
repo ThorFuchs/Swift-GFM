@@ -32,7 +32,8 @@ public struct MarkdownMathOccurrence: Sendable, Hashable {
     /// Distinguishes original document spelling from decoded cell spelling.
     public let origin: MarkdownMathOrigin
 
-    init(index: Int, literal: String, source: String, displayMode: Bool,
+    init(
+        index: Int, literal: String, source: String, displayMode: Bool,
         origin: MarkdownMathOrigin = .documentSource
     ) {
         self.index = index
@@ -60,7 +61,8 @@ public struct MarkdownMathDocument: Sendable, Hashable {
     /// Exact selected cell-math policy.
     public let tableMathPolicy: MarkdownTableMathPolicy
 
-    init(parts: [MarkdownMathPart], containsTablesWithoutMath: Bool,
+    init(
+        parts: [MarkdownMathPart], containsTablesWithoutMath: Bool,
         tableMathPolicy: MarkdownTableMathPolicy = .excluded
     ) {
         self.parts = parts
