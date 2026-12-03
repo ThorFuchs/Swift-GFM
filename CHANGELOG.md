@@ -6,16 +6,20 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
-- Candidate: add an explicit opt-in decoded GFM table-cell math policy and
-  captured-spelling provenance for typed math and HTML/math streams. Keep
-  existing excluded defaults and ordinary cmark behavior unchanged. Qualification pending.
+## 1.2.0
 
-- Adopt Swift tools 6.4 as the minimum development/compiler requirement for the package and AST parity probe. Keep Swift 6 language mode and do not add OS deployment floors. Existing published tags are unchanged. CI retains platform, sanitizer, parity and security gates while retiring Swift 6.0–6.3 compiler jobs. Release version decision remains open.
-
-- Add opt-in `MarkdownEngine.parseRecognizingMath(_:)`, exposing typed math leaves
-  through `MarkdownNode.semanticKind` and `math`. Both math profiles use the
-  existing parser extension; no HTML round trip in the AST path. Existing
-  `MarkdownNodeKind` cases, ordinary parse/render and backend pin remain unchanged.
+- Add opt-in typed mathematics to the AST via
+  `MarkdownEngine.parseRecognizingMath(_:)`, `MarkdownNode.semanticKind`
+  and `MarkdownNode.math`. Existing `MarkdownNodeKind` cases and the ordinary
+  parse/render defaults are unchanged.
+- Add explicitly opt-in decoded GFM table-cell mathematics and captured
+  spelling provenance for typed math and HTML/math streams. Existing excluded
+  table-cell defaults and ordinary cmark behavior are unchanged.
+- Require Swift tools 6.4 or newer (Swift 6 language mode). No OS deployment
+  floor is added. This is a compiler requirement increase relative to 1.1.0.
+  Consumers still on earlier compilers must retain a compatible earlier release.
+- The API additions are additive relative to 1.1.0; the new math-specific enums
+  were not present in the published 1.1.0 API. The vendored parser pin is unchanged.
 
 ## 1.1.0
 
