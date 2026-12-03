@@ -1,6 +1,7 @@
 # Swift-GFM
 
-[![CI](https://github.com/ThorFuchs/Swift-GFM/actions/workflows/ci.yml/badge.svg)](https://github.com/ThorFuchs/Swift-GFM/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/ThorFuchs/Swift-GFM)](https://github.com/ThorFuchs/Swift-GFM/releases/latest)
+[![CI](https://github.com/ThorFuchs/Swift-GFM/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ThorFuchs/Swift-GFM/actions/workflows/ci.yml)
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 ![Platforms: macOS | iOS | Linux | WebAssembly](https://img.shields.io/badge/platforms-macOS%20%7C%20iOS%20%7C%20Linux%20%7C%20WebAssembly-lightgrey.svg)
 
@@ -44,7 +45,7 @@ read-only.
 
 ## Requirements and installation
 
-The current development candidate requires Swift tools 6.4 or newer (Swift 6 language mode). No explicit OS deployment minima are added by the package; effective deployment targets depend on the SDK and API availability. Published 1.1.0 retains its original Swift 6.0 tools requirement.
+Release 1.2.0 and current development require Swift tools 6.4 or newer (Swift 6 language mode). No explicit OS deployment minima are added by the package; effective deployment targets depend on the SDK and API availability. Published 1.1.0 retains its original Swift 6.0 tools requirement.
 
 | Platform | CI coverage |
 | --- | --- |
@@ -61,7 +62,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.0.0")
+    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.2.0")
 ],
 targets: [
     .target(
@@ -251,3 +252,19 @@ SwiftGFM's original code is licensed under [Apache License 2.0](LICENSE). The
 retains its own copyright and license notices, and specification fixtures have
 separate terms. Distributors of binaries containing cmark-gfm must retain the
 applicable upstream notices; see [Vendor/GitHubCMark/COPYING](Vendor/GitHubCMark/COPYING).
+
+## Related projects
+
+Independent public libraries in the Swift document and publishing ecosystem. The links describe related capabilities, not mandatory package dependencies.
+
+| Project | Focus |
+| --- | --- |
+| [Swift-MD](https://github.com/ThorFuchs/Swift-MD) | Markdown-to-HTML compilation and document export adapters. |
+| [Swift-MD-Adapters](https://github.com/ThorFuchs/Swift-MD-Adapters) | Generated SwiftPM distribution of SwiftMD adapters. |
+| [Swift-HTML](https://github.com/ThorFuchs/Swift-HTML) | HTML parsing, querying and DOM transformation. |
+| [Swift-Highlight](https://github.com/ThorFuchs/Swift-Highlight) | Source-code tokenization, HTML and native text highlighting. |
+| [Swift-KaTeX](https://github.com/ThorFuchs/Swift-KaTeX) | TeX formula rendering and SwiftUI vector PDF artwork. |
+| [Swift-Mermaid](https://github.com/ThorFuchs/Swift-Mermaid) | Mermaid diagram rendering and SwiftUI vector PDF/SVG artwork. |
+| [Swift-Math-Engine](https://github.com/ThorFuchs/Swift-Math-Engine) | Native mathematical notation, layout and export engine (in development). |
+| [Swift-Typst](https://github.com/ThorFuchs/Swift-Typst) | Embedded Typst compilation and PDF generation. |
+| [SwiftUI-SpeechWaveform](https://github.com/ThorFuchs/SwiftUI-SpeechWaveform) | Native SwiftUI waveform for read-aloud and audio playback. |
