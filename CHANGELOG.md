@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
+## 1.3.0
+
 - Add exact UTF-8 block byte ranges: `MarkdownNode.byteRange`,
   `MarkdownByteRange`, `MarkdownDocument.lineIndex`, `MarkdownDocument.bytes(in:)`,
   `MarkdownLineIndex` and `MarkdownNodeKind.isBlock`. Available with
@@ -35,6 +37,8 @@ All notable changes to this project are documented here. The project follows
   loose list when no blank line separates its items. cmark treated the rest of
   each formula's line as blank; formulas now get the exemption that fenced code
   has.
+- The API additions are additive relative to 1.2.0. The tools requirement
+  (Swift 6.4) and the vendored parser pin are unchanged.
 
 ## 1.2.0
 
