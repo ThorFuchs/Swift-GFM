@@ -2,21 +2,38 @@
 
 internal import GitHubCMark
 
+/// The source of one parse as bytes and lines, built once and shared by the
+/// AST conversion, alerts, diagnostics and the resulting document.
+struct MarkdownSourceText: Sendable {
+    let bytes: [UInt8]
+    let lines: MarkdownLineIndex
+
+    init(_ source: String) {
+        bytes = Array(source.utf8)
+        lines = MarkdownLineIndex(bytes: bytes)
+    }
+}
+
 // C pointers never leave this conversion, which runs under MarkdownEngine's lock.
 private struct Frame {
     let kind: MarkdownNodeKind
     let range: MarkdownSourceRange?
     let math: MarkdownMathOccurrence?
+    var byteRange: MarkdownByteRange?
+    /// cmark's start line, kept for block quotes to verify alert markers.
+    let startLine: Int
     var nextChild: OpaquePointer?
     var children: [Int] = []
 }
 
 func copyMarkdownTree(
-    _ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits,
-    mathOccurrence: (OpaquePointer) throws -> MarkdownMathOccurrence? = { _ in nil }
+    _ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits, text: MarkdownSourceText,
+    mathOccurrence: (OpaquePointer) throws -> (MarkdownMathOccurrence, MarkdownMathChunkLocation?)? = { _ in nil }
 ) throws -> MarkdownNode {
     var nodeCount = 0
-    func frame(_ node: OpaquePointer, depth: Int) throws -> Frame {
+    let lines = text.lines
+    let bytes = text.bytes
+    func frame(_ node: OpaquePointer, depth: Int, enclosing: Frame?) throws -> Frame {
         if let limit = limits.maximumASTDepth, depth > limit {
             throw MarkdownEngineError.resourceLimitExceeded(.astDepth, limit: limit, actual: depth)
         }
@@ -24,7 +41,8 @@ func copyMarkdownTree(
         if let limit = limits.maximumASTNodes, nodeCount > limit {
             throw MarkdownEngineError.resourceLimitExceeded(.astNodes, limit: limit, actual: nodeCount)
         }
-        let math = try mathOccurrence(node)
+        let captured = try mathOccurrence(node)
+        let math = captured?.0
         let child = swiftgfm_cmark_node_first_child(node)
         let kind: MarkdownNodeKind
         if let math {
@@ -37,29 +55,66 @@ func copyMarkdownTree(
         } else {
             kind = try nodeKind(node)
         }
-        return Frame(
-            kind: kind, range: includeSourcePositions ? sourceRange(node) : nil,
-            math: math, nextChild: child)
+        let range = includeSourcePositions ? sourceRange(node) : nil
+        var byteRange: MarkdownByteRange?
+        if let range, kind.isBlock {
+            byteRange = lines.blockByteRange(range, kind: kind, bytes: bytes)
+        } else if includeSourcePositions, let math, !math.displayMode, math.origin == .documentSource,
+            let location = captured?.1, let enclosing, let block = enclosing.byteRange
+        {
+            var heading = false
+            if case .heading = enclosing.kind { heading = true }
+            byteRange = lines.inlineMathByteRange(math, location: location, in: block, heading: heading, bytes: bytes)
+        }
+        let startLine = kind == .blockQuote ? Int(swiftgfm_cmark_node_get_start_line(node)) : 0
+        return Frame(kind: kind, range: range, math: math, byteRange: byteRange, startLine: startLine, nextChild: child)
     }
-    var stack = [try frame(root, depth: 1)]
+    var stack = [try frame(root, depth: 1, enclosing: nil)]
     var records: [MarkdownNodeRecord] = []
     while !stack.isEmpty {
         let index = stack.count - 1
         if let child = stack[index].nextChild {
             stack[index].nextChild = swiftgfm_cmark_node_next(child)
-            stack.append(try frame(child, depth: stack.count + 1))
+            // Inline math is located within its nearest block ancestor.
+            let enclosing = stack.last { $0.kind.isBlock }
+            stack.append(try frame(child, depth: stack.count + 1, enclosing: enclosing))
         } else {
-            let completed = stack.removeLast()
+            var completed = stack.removeLast()
             let nodeIndex = records.count
+            if completed.kind.isContainer, let range = completed.byteRange {
+                // cmark's container ends can include trailing lines that are
+                // blank inside nested containers, such as a lone `>`.
+                let childEnd = completed.children.compactMap { records[$0].byteRange?.upperBound }.max()
+                if let childEnd, childEnd >= range.lowerBound, childEnd < range.upperBound {
+                    completed.byteRange = MarkdownByteRange(lowerBound: range.lowerBound, upperBound: childEnd)
+                }
+            }
+            // GitHub alerts are top-level block quotes only.
+            var alert: MarkdownAlert?
+            if completed.kind == .blockQuote, stack.count == 1 {
+                alert = recognizeAlert(
+                    children: completed.children, records: records, startLine: completed.startLine, lines: lines,
+                    bytes: bytes)
+            }
             records.append(
                 MarkdownNodeRecord(
                     kind: completed.kind, range: completed.range, children: completed.children,
-                    math: completed.math))
+                    math: completed.math, byteRange: completed.byteRange, alert: alert))
             if stack.isEmpty { return MarkdownNode(records: records, index: nodeIndex) }
             stack[stack.count - 1].children.append(nodeIndex)
         }
     }
     throw MarkdownEngineError.invalidASTNode("missing root")
+}
+
+extension MarkdownNodeKind {
+    /// Blocks that hold other blocks, whose byte range ends with their last child.
+    fileprivate var isContainer: Bool {
+        switch self {
+        case .blockQuote, .list, .listItem, .taskListItem, .footnoteDefinition: return true
+        default: return false
+        }
+    }
 }
 
 private func sourceRange(_ node: OpaquePointer) -> MarkdownSourceRange? {

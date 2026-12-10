@@ -66,7 +66,7 @@ the original `document.source` is a separate parse, not rendering the snapshot.
 
 ## Optional typed math semantics
 
-The unreleased `MarkdownEngine.parseRecognizingMath(_:)` API exposes math
+`MarkdownEngine.parseRecognizingMath(_:)` (1.2.0 and later) exposes math
 leaves through `MarkdownNode.semanticKind` and `MarkdownNode.math`.
 The existing `MarkdownNodeKind` catalogue is unchanged. See the
 [mathematics guide](MATHEMATICS.md) for the exact profile, fallback kind,
@@ -82,6 +82,59 @@ an inclusive end. They are not Swift `String.Index` values; tabs, Unicode,
 synthetic nodes, and zero or unusual coordinates require care. The package
 does not claim ranges are lossless source slices or independently correct for
 all inputs.
+
+### Block byte ranges
+
+With `.sourcePositions`, every block node (`MarkdownNodeKind.isBlock`) also
+has `byteRange`: a half-open range of UTF-8 offsets into `document.source`
+that slices the original bytes exactly, including CRLF, lone CR, multibyte
+text, tabs and a byte order mark. `document.bytes(in:)` returns the slice and
+`document.lineIndex` converts between lines, columns and offsets.
+
+The range starts at the first syntax byte cmark reports for the block and ends
+after its last content byte. Trailing blank lines and the final line ending,
+which cmark folds into some blocks (loose list items, setext headings,
+indented code), are excluded. These adjustments are applied on top of the raw
+coordinates:
+
+- a container (block quote, list, list item, footnote definition) ends with
+  its last child, so lines that are blank inside nested containers, such as a
+  lone `>`, are excluded;
+- an indented code block starts four columns before its content (after any
+  container prefix or list indentation) and ends with its last code line;
+- a footnote definition starts at its `[^label]:`, not at its content;
+- NUL bytes, which cmark reports as three-byte U+FFFD, are counted as one byte;
+- the empty document has the empty range `0..<0`.
+
+Known limits: a paragraph that begins with link reference definitions includes
+those definitions, because cmark folds them into the paragraph; footnote
+definitions are children at the end of the document, not in source order; the
+document root covers the whole source. Ordinary inline nodes have no byte
+range in this version, because cmark's inline coordinates are unreliable on
+continuation lines.
+
+Formulas from `parseRecognizingMath` are the exception. A display formula is a
+block and its range runs from the opening `$$` through the closing `$$`. An
+inline formula gets the range of its delimited spelling (`$x$`): the line is
+counted from the end of its paragraph or heading, the position from the end of
+that line, and the result must match the captured spelling byte for byte.
+When it does not (for example a NUL in the formula's line), and always for
+decoded table-cell formulas (`origin == .decodedTableCell`), `byteRange` is nil
+rather than a guess.
+
+### GitHub alerts
+
+A top-level block quote whose first line is `[!NOTE]`, `[!TIP]`,
+`[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` (ASCII case-insensitive, nothing
+else on the line) has `alert`. Its `kind` stays `.blockQuote` and its first
+paragraph still holds the marker; `alert.markerInlineCount` says how many
+leading inline children to skip, and `alert.markerByteRange` locates `[!TYPE]`
+in the source. Alerts are recognized in every parse, with or without
+`.sourcePositions`, and after a byte order mark. Escaped markers (`\[!NOTE]`),
+text after the marker and block quotes nested in lists or other quotes are
+ordinary block quotes; a marker without further content is still an alert.
+`render(_:as:)` outputs alerts as ordinary block quotes. These rules follow
+GitHub's documented behaviour and are pinned in `MarkdownAlertTests`.
 
 ## Concurrency and limits
 

@@ -4,6 +4,7 @@
 #include "cmark-gfm-extension_api.h"
 #include "buffer.h"
 #include "chunk.h"
+#include "node.h"
 #include "parser.h"
 #include <stdint.h>
 #include <stdio.h>
@@ -16,6 +17,15 @@ typedef struct {
   int table_cell;
   int closed;
   size_t occurrence_index;
+  /* Inline only: location within the inline chunk, counted in chunk lines
+     (LF, CRLF or CR) and bytes, used to recover the source byte range. */
+  int has_location;
+  int chunk_line;
+  int chunk_column;
+  int chunk_line_length;
+  int chunk_line_count;
+  /* Display only: one-based input line of the opening fence. */
+  size_t opener_line;
 } math_item;
 
 typedef struct swiftgfm_math_context {
@@ -31,7 +41,45 @@ typedef struct swiftgfm_math_context {
   int failed;
   int contains_table;
   int allow_table_cells;
+  /* Inline location cache: inline parsing moves left to right through one
+     chunk, so line counting resumes where the previous formula left off. */
+  const unsigned char *loc_data;
+  int loc_len;
+  int loc_pos;
+  int loc_line;
+  int loc_line_start;
+  int loc_line_end;
+  int loc_line_count;
+  /* Recovery mode: an unclosed display opener is collected instead of
+     failing the parse. Opener lines listed in disabled (ascending) never open
+     a display block, nor does any multi-line opener at or after
+     fence_threshold; unclosed collects the opener lines this parse left
+     open. */
+  int tolerant;
+  size_t fence_threshold;
+  size_t line_number;
+  size_t *disabled;
+  size_t disabled_count;
+  size_t disabled_capacity;
+  size_t disabled_cursor;
+  size_t *unclosed;
+  size_t unclosed_count;
+  size_t unclosed_capacity;
 } swiftgfm_math_context;
+
+static int append_line(size_t **lines, size_t *count, size_t *capacity, size_t line) {
+  cmark_mem *mem = cmark_get_default_mem_allocator();
+  if (*count == *capacity) {
+    size_t next_capacity = *capacity ? *capacity * 2 : 8;
+    if (next_capacity < *capacity || next_capacity > SIZE_MAX / sizeof(size_t)) return 0;
+    size_t *next = mem->realloc(*lines, next_capacity * sizeof(size_t));
+    if (!next) return 0;
+    *lines = next;
+    *capacity = next_capacity;
+  }
+  (*lines)[(*count)++] = line;
+  return 1;
+}
 
 static int ascii_space(unsigned char c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
@@ -51,6 +99,44 @@ static math_item *make_item(cmark_mem *mem, int display) {
   cmark_strbuf_init(mem, &item->original, 0);
   item->display = display;
   return item;
+}
+
+static int line_break_at(cmark_chunk *chunk, int k) {
+  return chunk->data[k] == '\n' ||
+         (chunk->data[k] == '\r' && (k + 1 >= chunk->len || chunk->data[k + 1] != '\n'));
+}
+
+/* Records where a formula starts in its chunk. Each chunk byte is visited a
+   bounded number of times however many formulas the chunk holds. */
+static void locate(swiftgfm_math_context *ctx, cmark_chunk *chunk, int start, math_item *item) {
+  if (ctx->loc_data != chunk->data || ctx->loc_len != chunk->len || start < ctx->loc_pos) {
+    ctx->loc_data = chunk->data;
+    ctx->loc_len = chunk->len;
+    ctx->loc_pos = 0;
+    ctx->loc_line = 0;
+    ctx->loc_line_start = 0;
+    ctx->loc_line_end = -1;
+    ctx->loc_line_count = 1;
+    for (int k = 0; k < chunk->len; k++) ctx->loc_line_count += line_break_at(chunk, k);
+  }
+  for (int k = ctx->loc_pos; k < start; k++) {
+    if (line_break_at(chunk, k)) {
+      ctx->loc_line++;
+      ctx->loc_line_start = k + 1;
+      ctx->loc_line_end = -1;
+    }
+  }
+  ctx->loc_pos = start;
+  if (ctx->loc_line_end < 0) {
+    int end = start;
+    while (end < chunk->len && chunk->data[end] != '\n' && chunk->data[end] != '\r') end++;
+    ctx->loc_line_end = end;
+  }
+  item->has_location = 1;
+  item->chunk_line = ctx->loc_line;
+  item->chunk_column = start - ctx->loc_line_start;
+  item->chunk_line_length = ctx->loc_line_end - ctx->loc_line_start;
+  item->chunk_line_count = ctx->loc_line_count;
 }
 
 static cmark_node *math_inline(cmark_syntax_extension *ext, cmark_parser *parser,
@@ -84,6 +170,7 @@ static cmark_node *math_inline(cmark_syntax_extension *ext, cmark_parser *parser
       cmark_strbuf_put(&item->tex, chunk->data + start + 1, i - start - 1);
       cmark_strbuf_put(&item->original, chunk->data + start, i - start + 1);
       item->closed = 1;
+      locate(ctx, chunk, start, item);
       cmark_node_set_user_data(node, item);
       cmark_node_set_user_data_free_func(node, free_item);
       cmark_inline_parser_set_offset(inlines, i + 1);
@@ -114,6 +201,11 @@ static cmark_node *math_open(cmark_syntax_extension *ext, int indented, cmark_pa
   swiftgfm_math_context *ctx = cmark_syntax_extension_get_private(ext);
   int first = cmark_parser_get_first_nonspace(parser);
   if (ctx->failed || indented || first + 2 > len || input[first] != '$' || input[first + 1] != '$') return NULL;
+  if (ctx->fence_threshold && ctx->line_number >= ctx->fence_threshold && fence_line(input, len, first)) return NULL;
+  while (ctx->disabled_cursor < ctx->disabled_count && ctx->disabled[ctx->disabled_cursor] < ctx->line_number)
+    ctx->disabled_cursor++;
+  if (ctx->disabled_cursor < ctx->disabled_count && ctx->disabled[ctx->disabled_cursor] == ctx->line_number)
+    return NULL;
   int fence = fence_line(input, len, first);
   size_t last = ctx->line_content;
   while (last > (size_t)first && (ctx->line[last - 1] == ' ' || ctx->line[last - 1] == '\t')) last--;
@@ -129,6 +221,7 @@ static cmark_node *math_open(cmark_syntax_extension *ext, int indented, cmark_pa
   cmark_node *node = cmark_parser_add_child(parser, parent, CMARK_NODE_CUSTOM_BLOCK, first + 1);
   math_item *item = make_item(parser->mem, 1);
   if (!node || !item) { if (item) free_item(parser->mem, item); ctx->failed = 1; return NULL; }
+  item->opener_line = ctx->line_number;
   if (oneline) {
     cmark_strbuf_put(&item->tex, ctx->line + first + 2, (bufsize_t)(last - (size_t)first - 4));
     cmark_strbuf_put(&item->original, ctx->line + first, (bufsize_t)(last - (size_t)first));
@@ -160,7 +253,9 @@ static int math_continue(cmark_syntax_extension *ext, cmark_parser *parser,
     cmark_strbuf_put(&item->original, ctx->line + offset, (bufsize_t)(ctx->line_length - (size_t)offset));
   }
   consume_line(parser, input, len);
-  return !closed;
+  /* The closing fence belongs to this block: report the line as continued so
+     cmark's end position includes it. The next line ends the block above. */
+  return 1;
 }
 
 swiftgfm_math_context *swiftgfm_math_new(size_t source_size) {
@@ -196,14 +291,55 @@ cmark_node *swiftgfm_math_parse(swiftgfm_math_context *ctx, cmark_parser *parser
     ctx->line = (const unsigned char *)input + pos;
     ctx->line_content = end - pos;
     ctx->line_length = next - pos;
+    ctx->line_number++;
     cmark_parser_feed(parser, input + pos, next - pos);
     pos = next;
   }
   return cmark_parser_finish(parser);
 }
 
+static int is_display_math(swiftgfm_math_context *ctx, cmark_node *node) {
+  return node->type == CMARK_NODE_CUSTOM_BLOCK && node->extension == ctx->extension;
+}
+
+/* cmark's S_ends_with_blank_line without its memo. A display formula consumes
+   its whole line, so cmark sees the rest of that line as blank and marks the
+   formula's last line blank; fenced code is exempt from this upstream, and
+   ignore_math applies the same exemption to formulas. */
+static int ends_blank(swiftgfm_math_context *ctx, cmark_node *node, int ignore_math) {
+  if ((node->type == CMARK_NODE_LIST || node->type == CMARK_NODE_ITEM) && node->last_child)
+    return ends_blank(ctx, node->last_child, ignore_math);
+  if (ignore_math && is_display_math(ctx, node)) return 0;
+  return (node->flags & CMARK_NODE__LAST_LINE_BLANK) != 0;
+}
+
+/* cmark's tight/loose rule for one list (blocks.c, finalize). */
+static int list_tight(swiftgfm_math_context *ctx, cmark_node *list, int ignore_math) {
+  for (cmark_node *item = list->first_child; item; item = item->next) {
+    if ((item->flags & CMARK_NODE__LAST_LINE_BLANK) && item->next) return 0;
+    for (cmark_node *sub = item->first_child; sub; sub = sub->next)
+      if ((item->next || sub->next) && ends_blank(ctx, sub, ignore_math)) return 0;
+  }
+  return 1;
+}
+
+/* Makes a list tight again when display math was the only reason cmark made
+   it loose. A list is changed only if the model above reproduces cmark's own
+   verdict, so lists without formulas are never touched. */
+static void restore_tight_lists(swiftgfm_math_context *ctx, cmark_node *root) {
+  cmark_iter *iter = cmark_iter_new(root);
+  cmark_event_type event;
+  while ((event = cmark_iter_next(iter)) != CMARK_EVENT_DONE) {
+    cmark_node *node = cmark_iter_get_node(iter);
+    if (event != CMARK_EVENT_EXIT || node->type != CMARK_NODE_LIST || node->as.list.tight) continue;
+    if (!list_tight(ctx, node, 0) && list_tight(ctx, node, 1)) node->as.list.tight = true;
+  }
+  cmark_iter_free(iter);
+}
+
 int swiftgfm_math_prepare(swiftgfm_math_context *ctx, cmark_node *root, const char *nonce) {
   cmark_mem *mem = cmark_get_default_mem_allocator();
+  restore_tight_lists(ctx, root);
   cmark_iter *iter = cmark_iter_new(root);
   cmark_event_type event;
   size_t image_depth = 0;
@@ -219,7 +355,14 @@ int swiftgfm_math_prepare(swiftgfm_math_context *ctx, cmark_node *root, const ch
     if (name && strcmp(name, "table") == 0) ctx->contains_table = 1;
     if ((type != CMARK_NODE_CUSTOM_INLINE && type != CMARK_NODE_CUSTOM_BLOCK) || !cmark_node_get_user_data(node)) continue;
     math_item *item = cmark_node_get_user_data(node);
-    if (!item->closed) { ctx->failed = 2; break; }
+    if (!item->closed) {
+      if (!ctx->tolerant) { ctx->failed = 2; break; }
+      if (!append_line(&ctx->unclosed, &ctx->unclosed_count, &ctx->unclosed_capacity, item->opener_line)) {
+        ctx->failed = 1; break;
+      }
+      continue;
+    }
+    /* Defensive: math_inline already refuses to match inside image text. */
     if (image_depth) { ctx->failed = 3; break; }
     if (ctx->count == ctx->capacity) {
       size_t capacity = ctx->capacity ? ctx->capacity * 2 : 16;
@@ -241,7 +384,8 @@ int swiftgfm_math_prepare(swiftgfm_math_context *ctx, cmark_node *root, const ch
     ctx->count++;
   }
   cmark_iter_free(iter);
-  return ctx->failed;
+  if (ctx->failed) return ctx->failed;
+  return ctx->unclosed_count ? 2 : 0;
 }
 /* Called only while the validated root and context are alive under the
    Swift engine lock. Only the current extension's collected math items are
@@ -262,10 +406,31 @@ const char *swiftgfm_math_tex(swiftgfm_math_context *ctx, size_t i) { return (ch
 const char *swiftgfm_math_original(swiftgfm_math_context *ctx, size_t i) { return (char *)cmark_strbuf_cstr(&ctx->items[i]->original); }
 int swiftgfm_math_display(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->display; }
 int swiftgfm_math_is_table_cell(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->table_cell; }
+void swiftgfm_math_set_tolerant(swiftgfm_math_context *ctx) { ctx->tolerant = 1; }
+/* Lines must be added in ascending order. */
+int swiftgfm_math_disable_opener(swiftgfm_math_context *ctx, size_t line) {
+  if (ctx->disabled_count && ctx->disabled[ctx->disabled_count - 1] >= line) return 0;
+  return append_line(&ctx->disabled, &ctx->disabled_count, &ctx->disabled_capacity, line);
+}
+void swiftgfm_math_disable_fences_from(swiftgfm_math_context *ctx, size_t line) { ctx->fence_threshold = line; }
+size_t swiftgfm_math_unclosed_count(swiftgfm_math_context *ctx) { return ctx->unclosed_count; }
+size_t swiftgfm_math_unclosed_line(swiftgfm_math_context *ctx, size_t i) { return ctx->unclosed[i]; }
+int swiftgfm_math_inline_location(swiftgfm_math_context *ctx, size_t i, int *line, int *column, int *line_length,
+                                  int *line_count) {
+  math_item *item = ctx->items[i];
+  if (!item->has_location) return 0;
+  *line = item->chunk_line;
+  *column = item->chunk_column;
+  *line_length = item->chunk_line_length;
+  *line_count = item->chunk_line_count;
+  return 1;
+}
 void swiftgfm_math_free(swiftgfm_math_context *ctx) {
   cmark_mem *mem = cmark_get_default_mem_allocator();
   if (!ctx) return;
   mem->free(ctx->items);
+  mem->free(ctx->disabled);
+  mem->free(ctx->unclosed);
   cmark_syntax_extension_free(mem, ctx->extension);
   mem->free(ctx);
 }

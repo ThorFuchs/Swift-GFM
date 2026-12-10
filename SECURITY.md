@@ -23,7 +23,9 @@ A useful report includes:
 
 - the SwiftGFM version or commit, platform, and Swift toolchain;
 - the `MarkdownConfiguration` (extensions, options, width, and limits) and the
-  API used (`render(_:as:)` with its format, or `parse(_:)`);
+  API used (`render(_:as:)` with its format, `parse(_:)`, or a math API with
+  its table-cell and recovery settings; for `MarkdownParseProfile`, its
+  `identity`);
 - a minimal input that reproduces the problem, and the observed and expected
   behavior.
 

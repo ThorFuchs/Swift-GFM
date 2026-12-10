@@ -6,6 +6,40 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
+## 1.3.0
+
+- Add exact UTF-8 block byte ranges: `MarkdownNode.byteRange`,
+  `MarkdownByteRange`, `MarkdownDocument.lineIndex`, `MarkdownDocument.bytes(in:)`,
+  `MarkdownLineIndex` and `MarkdownNodeKind.isBlock`. Available with
+  `.sourcePositions`; trailing blank lines are excluded. Additive; existing
+  `range` coordinates are unchanged.
+- Math AST nodes carry byte ranges too: display formulas cover both fences,
+  inline formulas their verified `$…$` spelling; decoded table-cell formulas
+  have none.
+- Add per-formula math recovery: `MarkdownMathRecovery` (`.strict`,
+  `.perFormula`), `MarkdownMathDiagnostic` and `mathDiagnostics` on
+  `MarkdownDocument` and `MarkdownMathDocument`, through new
+  `parseRecognizingMath(_:tableCells:recovery:)` and
+  `renderRecognizingMath(_:tableCells:recovery:)` overloads. An unclosed `$$`
+  or a NUL byte no longer has to fail the whole document; formulas before a
+  long chain of unclosed openers are kept. Existing calls keep the strict
+  behaviour.
+- Recognize GitHub alerts on top-level block quotes: `MarkdownNode.alert`,
+  `MarkdownAlert` and `MarkdownAlert.Kind`. Node kinds are unchanged.
+- Add `MarkdownParseProfile` with `viewMarkdownV1`, `parse(_:)` and a stable
+  `identity` for cache keys.
+- Add a release-build benchmark package (`Benchmarks/`) and a recorded
+  baseline in `Documentation/BENCHMARKS.md`.
+- Node equality and hashing now include `byteRange` and `alert`.
+- Fix: a display math block's source range now ends on its closing `$$` line
+  instead of the line before it.
+- Fix: a list containing display math is no longer rendered and parsed as a
+  loose list when no blank line separates its items. cmark treated the rest of
+  each formula's line as blank; formulas now get the exemption that fenced code
+  has.
+- The API additions are additive relative to 1.2.0. The tools requirement
+  (Swift 6.4) and the vendored parser pin are unchanged.
+
 ## 1.2.0
 
 - Add opt-in typed mathematics to the AST via

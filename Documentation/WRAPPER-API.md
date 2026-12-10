@@ -1,6 +1,6 @@
 # SwiftGFM wrapper API
 
-The public rendering surface is `MarkdownEngine.render(_:as:) -> String` (throwing). The separate `parse(_:)` API returns a read-only Swift tree; see [AST.md](AST.md). Construct an immutable engine with a `MarkdownConfiguration` containing built-in extensions, C options, and wrap width. `.gfm` enables the five GFM-related built-in extensions, as does `MarkdownConfiguration()` when `extensions:` is omitted; `.cmarkDefault` enables none. These names identify configurations of the pinned C library, not independent claims of complete formal specification conformance. The default HTML policy is cmark's default; `.allowUnsafeHTML` changes it. Width must be between zero and `Int32.max`; zero requests no wrapping. The engine exposes the C version string and pinned source commit separately.
+The public rendering surface is `MarkdownEngine.render(_:as:) -> String` (throwing). The separate `parse(_:)` API returns a read-only Swift tree; see [AST.md](AST.md). The opt-in math variants `renderRecognizingMath` and `parseRecognizingMath` are described in [MATHEMATICS.md](MATHEMATICS.md), and `MarkdownParseProfile` bundles a configuration with math settings and a cache identity. Construct an immutable engine with a `MarkdownConfiguration` containing built-in extensions, C options, and wrap width. `.gfm` enables the five GFM-related built-in extensions, as does `MarkdownConfiguration()` when `extensions:` is omitted; `.cmarkDefault` enables none. These names identify configurations of the pinned C library, not independent claims of complete formal specification conformance. The default HTML policy is cmark's default; `.allowUnsafeHTML` changes it. Width must be between zero and `Int32.max`; zero requests no wrapping. The engine exposes the C version string and pinned source commit separately.
 
 ```swift
 let engine = MarkdownEngine(configuration: .init(
@@ -28,6 +28,18 @@ extensions. Footnotes are a separate option, `.footnotes`. Options, extensions,
 and width can be combined freely. These are configurations of the pinned C
 library, not claims of complete CommonMark or GFM specification conformance;
 there is no Jekyll or GitHub.com profile.
+
+## Parse profiles
+
+`MarkdownParseProfile` bundles a configuration with the math settings into one
+comparable value. `MarkdownParseProfile.viewMarkdownV1` is the ViewMarkdown 1.0
+parse: tables, strikethrough, autolinks, task lists, footnotes, source
+positions, `$` math including decoded table cells, and per-formula recovery.
+`profile.parse(_:)` runs it; `profile.identity` is a stable string of the AST
+revision, the pinned cmark revision, the extension and option bits and the math
+settings, suitable as part of a cache key. Render-only settings such as
+`tagFilter` are left to the renderer, and resource limits are not part of the
+identity because they only decide whether a parse succeeds.
 
 ## Verification
 

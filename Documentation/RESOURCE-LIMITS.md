@@ -21,7 +21,9 @@ let document = try engine.parse("# Hello\n")
 checked before cmark is invoked by either `parse` or `render`. An empty string
 has zero bytes; embedded NUL is counted before cmark processes it.
 
-`maximumASTNodes` and `maximumASTDepth` apply only to `parse`. The document root
+`maximumASTNodes` and `maximumASTDepth` apply only to `parse`,
+`parseRecognizingMath` and `MarkdownParseProfile.parse`; per-formula math
+recovery can run up to five backend parses of the same input. The document root
 counts as one node and has depth one. They are checked as SwiftGFM copies the C
 tree into Swift storage. Exceeding a limit throws
 `MarkdownEngineError.resourceLimitExceeded` with the limit kind, configured

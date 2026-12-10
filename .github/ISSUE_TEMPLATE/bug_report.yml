@@ -9,7 +9,7 @@ body:
     id: environment
     attributes:
       label: Version and environment
-      description: SwiftGFM version or commit, Swift version, OS, and the MarkdownConfiguration or CLI command.
+      description: SwiftGFM version or commit, Swift version, OS, and the MarkdownConfiguration (or MarkdownParseProfile identity, or math table-cell and recovery settings) or CLI command.
     validations:
       required: true
   - type: textarea

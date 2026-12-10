@@ -134,12 +134,19 @@ struct MarkdownNodeRecord: Sendable {
     let range: MarkdownSourceRange?
     let children: [Int]
     let math: MarkdownMathOccurrence?
+    let byteRange: MarkdownByteRange?
+    let alert: MarkdownAlert?
 
-    init(kind: MarkdownNodeKind, range: MarkdownSourceRange?, children: [Int], math: MarkdownMathOccurrence? = nil) {
+    init(
+        kind: MarkdownNodeKind, range: MarkdownSourceRange?, children: [Int], math: MarkdownMathOccurrence? = nil,
+        byteRange: MarkdownByteRange? = nil, alert: MarkdownAlert? = nil
+    ) {
+        self.alert = alert
         self.kind = kind
         self.range = range
         self.children = children
         self.math = math
+        self.byteRange = byteRange
     }
 }
 
@@ -166,6 +173,22 @@ public struct MarkdownNode: Sendable {
     }
     /// The backend's source range, when requested and available.
     public var range: MarkdownSourceRange? { records[index].range }
+    /// Exact UTF-8 byte range of a block node in ``MarkdownDocument/source``.
+    ///
+    /// Available when `.sourcePositions` is enabled, for nodes whose
+    /// ``MarkdownNodeKind/isBlock`` is true and for recognized formulas. A
+    /// block's range starts at its first syntax byte and ends after its last
+    /// content byte; trailing blank lines and the final line ending are
+    /// excluded. An inline formula's range covers its delimited spelling when
+    /// that spelling is verified in the source. Other inline nodes, decoded
+    /// table-cell formulas and unverifiable formulas report nil.
+    public var byteRange: MarkdownByteRange? { records[index].byteRange }
+    /// The GitHub alert this block quote represents, such as `> [!NOTE]`.
+    ///
+    /// Only top-level block quotes qualify; see ``MarkdownAlert``. The node's
+    /// ``kind`` stays ``MarkdownNodeKind/blockQuote`` and its children still
+    /// contain the marker text.
+    public var alert: MarkdownAlert? { records[index].alert }
     /// Child nodes in backend order. Access constructs an array of node values.
     public var children: [MarkdownNode] {
         records[index].children.map { MarkdownNode(records: records, index: $0) }
@@ -186,13 +209,15 @@ public struct MarkdownNode: Sendable {
 /// and complete subtrees are equal, even if they come from different parses.
 /// Comparison and hashing visit the whole subtree iteratively.
 extension MarkdownNode: Hashable {
-    /// Returns whether two nodes have equal kinds, ranges, and subtrees.
+    /// Returns whether two nodes have equal kinds, source and byte ranges,
+    /// math payloads, alerts, and subtrees.
     public static func == (lhs: MarkdownNode, rhs: MarkdownNode) -> Bool {
         var pending = [(lhs, rhs)]
         while let (left, right) = pending.popLast() {
             let a = left.records[left.index]
             let b = right.records[right.index]
-            guard a.kind == b.kind, a.range == b.range, a.math == b.math,
+            guard a.kind == b.kind, a.range == b.range, a.byteRange == b.byteRange, a.alert == b.alert,
+                a.math == b.math,
                 a.children.count == b.children.count
             else { return false }
             for (x, y) in zip(a.children, b.children) {
@@ -203,13 +228,15 @@ extension MarkdownNode: Hashable {
         return true
     }
 
-    /// Hashes the node's kind, range, and complete subtree.
+    /// Hashes the node's kind, ranges, math payload, alert, and complete subtree.
     public func hash(into hasher: inout Hasher) {
         var pending = [index]
         while let current = pending.popLast() {
             let record = records[current]
             hasher.combine(record.kind)
             hasher.combine(record.range)
+            hasher.combine(record.byteRange)
+            hasher.combine(record.alert)
             hasher.combine(record.math)
             hasher.combine(record.children.count)
             pending.append(contentsOf: record.children.reversed())
@@ -232,18 +259,32 @@ public struct MarkdownDocument: Sendable, Hashable {
     public let containsTablesWithoutMath: Bool
     /// Selected cell-math policy; excluded for ordinary parses.
     public let tableMathPolicy: MarkdownTableMathPolicy
+    /// Line structure of ``source`` for converting between lines, columns and bytes.
+    public let lineIndex: MarkdownLineIndex
+    /// Formulas that the math parser degraded to text under
+    /// ``MarkdownMathRecovery/perFormula``; empty for strict and ordinary parses.
+    public let mathDiagnostics: [MarkdownMathDiagnostic]
 
     init(
-        source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
+        source: String, configuration: MarkdownConfiguration, root: MarkdownNode, lineIndex: MarkdownLineIndex,
         mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false,
-        tableMathPolicy: MarkdownTableMathPolicy = .excluded
+        tableMathPolicy: MarkdownTableMathPolicy = .excluded, mathDiagnostics: [MarkdownMathDiagnostic] = []
     ) {
+        self.mathDiagnostics = mathDiagnostics
         self.source = source
         self.configuration = configuration
         self.root = root
         self.mathRecognitionEnabled = mathRecognitionEnabled
         self.containsTablesWithoutMath = containsTablesWithoutMath
         self.tableMathPolicy = tableMathPolicy
+        self.lineIndex = lineIndex
+    }
+
+    /// The original UTF-8 bytes covered by a byte range, or nil when out of bounds.
+    public func bytes(in range: MarkdownByteRange) -> ArraySlice<UInt8>? {
+        let utf8 = source.utf8
+        guard range.upperBound <= utf8.count else { return nil }
+        return ArraySlice(utf8.dropFirst(range.lowerBound).prefix(range.count))
     }
 
     /// Walks in depth-first preorder. Children retain their backend order.

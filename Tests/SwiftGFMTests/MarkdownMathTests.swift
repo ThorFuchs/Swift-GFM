@@ -257,3 +257,26 @@ import Testing
         #expect(formulas.map(\.index) == [0, 1])
     }
 }
+
+@Test func displayMathKeepsListsTight() throws {
+    let engine = MarkdownEngine()
+    func html(_ source: String) throws -> String {
+        try engine.renderRecognizingMath(source).parts.map { part in
+            switch part {
+            case .html(let html): html
+            case .math(let math): "[\(math.source)]"
+            }
+        }.joined()
+    }
+    #expect(try html("- $$x$$\n- b\n") == "<ul>\n<li>\n[$$x$$]\n</li>\n<li>b</li>\n</ul>\n")
+    #expect(try html("- $$\n  x\n  $$\n- b\n") == "<ul>\n<li>\n[$$\nx\n$$]\n</li>\n<li>b</li>\n</ul>\n")
+    #expect(try html("- a\n  - $$x$$\n- b\n").contains("<li>b</li>"))
+    // A real blank line still makes the list loose.
+    #expect(try html("- $$x$$\n\n- b\n").contains("<p>b</p>"))
+    let document = try engine.parseRecognizingMath("- $$x$$\n- b\n")
+    guard case .list(_, let tight)? = document.root.children.first?.kind else {
+        Issue.record("expected a list")
+        return
+    }
+    #expect(tight)
+}

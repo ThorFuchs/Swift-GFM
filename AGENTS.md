@@ -4,7 +4,8 @@ Use Swift tools 6.4 or newer, Swift language mode 6. Keep toolchain requirements
 guide in Documentation before changing behavior.
 
 - Keep one public library product, SwiftGFM, and one executable, swift-gfm,
-  with an empty dependency graph.
+  with an empty dependency graph. Benchmarks/ and Tools/ASTParityProbe are
+  separate development packages outside that rule; keep them building.
 - The contract is fidelity to the pinned GitHub cmark-gfm. Never edit the
   vendored upstream sources; follow Documentation/UPDATING-CMARK-GFM.md.
 - Keep all C access inside MarkdownEngine's lock; no C pointer may escape it.

@@ -31,12 +31,27 @@ walker visits nodes in depth-first preorder; return
 ``MarkdownWalkControl/skipChildren`` to prune a subtree or
 ``MarkdownWalkControl/stop`` to finish early. Closure-based walking can throw.
 
-## Source positions and ownership
+## Source positions
 
 Add ``MarkdownOptions/sourcePositions`` to the engine configuration to request
 backend source ranges. Some nodes may still have no range. Coordinates are raw
 cmark coordinates, not Swift string indices, and should not be treated as
 guaranteed source slices. ``MarkdownDocument/source`` retains the input.
+
+## Byte ranges and alerts
+
+With source positions enabled, block nodes and formulas also carry
+``MarkdownNode/byteRange``, a half-open ``MarkdownByteRange`` of UTF-8 offsets
+into ``MarkdownDocument/source``. Slice it with ``MarkdownDocument/bytes(in:)``
+and convert between line/column positions and offsets with
+``MarkdownDocument/lineIndex``. Top-level block quotes that start with a GitHub
+alert marker such as `[!NOTE]` expose ``MarkdownNode/alert``; rendering still
+produces ordinary block quotes.
+
+``MarkdownParseProfile`` bundles a configuration with the math settings and
+provides a stable ``MarkdownParseProfile/identity`` string for caches.
+
+## Ownership
 
 The tree is a projection of the C parser's exposed data. It is not the official
 Swift Markdown library's tree and does not capture every internal cmark field or

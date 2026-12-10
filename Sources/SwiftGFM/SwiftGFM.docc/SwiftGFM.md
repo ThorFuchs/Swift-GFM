@@ -42,6 +42,7 @@ let document = try engine.parse("# Hello *Swift*\n")
 - ``MarkdownEngineError``
 - ``MarkdownResourceLimit``
 - ``MarkdownResourceLimits``
+- ``MarkdownParseProfile``
 
 ### Inspecting a document
 
@@ -54,6 +55,24 @@ let document = try engine.parse("# Hello *Swift*\n")
 - ``MarkdownListStyle``
 - ``MarkdownListDelimiter``
 - ``MarkdownTableAlignment``
+- ``MarkdownAlert``
+
+### Source bytes
+
+- ``MarkdownByteRange``
+- ``MarkdownLineIndex``
+
+### Mathematics
+
+- ``MarkdownSemanticKind``
+- ``MarkdownMathDocument``
+- ``MarkdownMathPart``
+- ``MarkdownMathOccurrence``
+- ``MarkdownMathOrigin``
+- ``MarkdownTableMathPolicy``
+- ``MarkdownMathError``
+- ``MarkdownMathRecovery``
+- ``MarkdownMathDiagnostic``
 
 ### Traversal
 
