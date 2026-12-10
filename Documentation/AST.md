@@ -115,6 +115,19 @@ spelling can be verified byte for byte in the source line it came from, inside
 its enclosing block; otherwise, and always for decoded table-cell formulas
 (`origin == .decodedTableCell`), `byteRange` is nil rather than a guess.
 
+### GitHub alerts
+
+A top-level block quote whose first line is `[!NOTE]`, `[!TIP]`,
+`[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` (ASCII case-insensitive, nothing
+else on the line) has `alert`. Its `kind` stays `.blockQuote` and its first
+paragraph still holds the marker; `alert.markerInlineCount` says how many
+leading inline children to skip, and `alert.markerByteRange` locates `[!TYPE]`
+in the source. Alerts are recognized in every parse, with or without
+`.sourcePositions`. Escaped markers (`\[!NOTE]`), text after the marker and
+block quotes nested in lists or other quotes are ordinary block quotes. These
+rules follow GitHub's documented behaviour and are pinned in
+`MarkdownAlertTests`.
+
 ## Concurrency and limits
 
 `MarkdownEngine`, `MarkdownDocument`, `MarkdownNode`, kinds and metadata are

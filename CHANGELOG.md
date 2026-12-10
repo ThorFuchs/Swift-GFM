@@ -21,7 +21,9 @@ All notable changes to this project are documented here. The project follows
   `renderRecognizingMath(_:tableCells:recovery:)` overloads. An unclosed `$$`
   or a NUL byte no longer has to fail the whole document. Existing calls keep
   the strict behaviour.
-- Node equality and hashing now include `byteRange`.
+- Recognize GitHub alerts on top-level block quotes: `MarkdownNode.alert`,
+  `MarkdownAlert` and `MarkdownAlert.Kind`. Node kinds are unchanged.
+- Node equality and hashing now include `byteRange` and `alert`.
 - Fix: a display math block's source range now ends on its closing `$$` line
   instead of the line before it.
 

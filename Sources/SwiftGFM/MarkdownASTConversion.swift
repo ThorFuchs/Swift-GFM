@@ -8,6 +8,8 @@ private struct Frame {
     let range: MarkdownSourceRange?
     let math: MarkdownMathOccurrence?
     let byteRange: MarkdownByteRange?
+    /// cmark's start line, kept for block quotes to verify alert markers.
+    let startLine: Int
     var nextChild: OpaquePointer?
     var children: [Int] = []
 }
@@ -19,6 +21,9 @@ func copyMarkdownTree(
     var nodeCount = 0
     let lineIndex = includeSourcePositions ? MarkdownLineIndex(source) : nil
     let bytes = includeSourcePositions ? Array(source.utf8) : []
+    // Built on the first top-level block quote; positions may be disabled.
+    var alertLines: MarkdownLineIndex?
+    var alertBytes: [UInt8] = []
     func frame(_ node: OpaquePointer, depth: Int, enclosing: MarkdownByteRange?) throws -> Frame {
         if let limit = limits.maximumASTDepth, depth > limit {
             throw MarkdownEngineError.resourceLimitExceeded(.astDepth, limit: limit, actual: depth)
@@ -50,7 +55,8 @@ func copyMarkdownTree(
         {
             byteRange = lineIndex.inlineMathByteRange(math, location: location, in: enclosing, bytes: bytes)
         }
-        return Frame(kind: kind, range: range, math: math, byteRange: byteRange, nextChild: child)
+        let startLine = kind == .blockQuote ? Int(swiftgfm_cmark_node_get_start_line(node)) : 0
+        return Frame(kind: kind, range: range, math: math, byteRange: byteRange, startLine: startLine, nextChild: child)
     }
     var stack = [try frame(root, depth: 1, enclosing: nil)]
     var records: [MarkdownNodeRecord] = []
@@ -63,10 +69,23 @@ func copyMarkdownTree(
         } else {
             let completed = stack.removeLast()
             let nodeIndex = records.count
+            // GitHub alerts are top-level block quotes only.
+            var alert: MarkdownAlert?
+            if completed.kind == .blockQuote, stack.count == 1 {
+                if alertLines == nil {
+                    alertLines = lineIndex ?? MarkdownLineIndex(source)
+                    alertBytes = includeSourcePositions ? bytes : Array(source.utf8)
+                }
+                if let alertLines {
+                    alert = recognizeAlert(
+                        children: completed.children, records: records, startLine: completed.startLine,
+                        lines: alertLines, bytes: alertBytes)
+                }
+            }
             records.append(
                 MarkdownNodeRecord(
                     kind: completed.kind, range: completed.range, children: completed.children,
-                    math: completed.math, byteRange: completed.byteRange))
+                    math: completed.math, byteRange: completed.byteRange, alert: alert))
             if stack.isEmpty { return MarkdownNode(records: records, index: nodeIndex) }
             stack[stack.count - 1].children.append(nodeIndex)
         }

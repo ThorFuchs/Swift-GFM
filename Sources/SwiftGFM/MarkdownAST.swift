@@ -135,11 +135,13 @@ struct MarkdownNodeRecord: Sendable {
     let children: [Int]
     let math: MarkdownMathOccurrence?
     let byteRange: MarkdownByteRange?
+    let alert: MarkdownAlert?
 
     init(
         kind: MarkdownNodeKind, range: MarkdownSourceRange?, children: [Int], math: MarkdownMathOccurrence? = nil,
-        byteRange: MarkdownByteRange? = nil
+        byteRange: MarkdownByteRange? = nil, alert: MarkdownAlert? = nil
     ) {
+        self.alert = alert
         self.kind = kind
         self.range = range
         self.children = children
@@ -179,6 +181,12 @@ public struct MarkdownNode: Sendable {
     /// after its last content byte; trailing blank lines and the final line
     /// ending are excluded. Inline nodes report nil in this version.
     public var byteRange: MarkdownByteRange? { records[index].byteRange }
+    /// The GitHub alert this block quote represents, such as `> [!NOTE]`.
+    ///
+    /// Only top-level block quotes qualify; see ``MarkdownAlert``. The node's
+    /// ``kind`` stays ``MarkdownNodeKind/blockQuote`` and its children still
+    /// contain the marker text.
+    public var alert: MarkdownAlert? { records[index].alert }
     /// Child nodes in backend order. Access constructs an array of node values.
     public var children: [MarkdownNode] {
         records[index].children.map { MarkdownNode(records: records, index: $0) }
@@ -205,7 +213,8 @@ extension MarkdownNode: Hashable {
         while let (left, right) = pending.popLast() {
             let a = left.records[left.index]
             let b = right.records[right.index]
-            guard a.kind == b.kind, a.range == b.range, a.byteRange == b.byteRange, a.math == b.math,
+            guard a.kind == b.kind, a.range == b.range, a.byteRange == b.byteRange, a.alert == b.alert,
+                a.math == b.math,
                 a.children.count == b.children.count
             else { return false }
             for (x, y) in zip(a.children, b.children) {
@@ -224,6 +233,7 @@ extension MarkdownNode: Hashable {
             hasher.combine(record.kind)
             hasher.combine(record.range)
             hasher.combine(record.byteRange)
+            hasher.combine(record.alert)
             hasher.combine(record.math)
             hasher.combine(record.children.count)
             pending.append(contentsOf: record.children.reversed())
