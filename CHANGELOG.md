@@ -23,6 +23,8 @@ All notable changes to this project are documented here. The project follows
   the strict behaviour.
 - Recognize GitHub alerts on top-level block quotes: `MarkdownNode.alert`,
   `MarkdownAlert` and `MarkdownAlert.Kind`. Node kinds are unchanged.
+- Add `MarkdownParseProfile` with `viewMarkdownV1`, `parse(_:)` and a stable
+  `identity` for cache keys.
 - Node equality and hashing now include `byteRange` and `alert`.
 - Fix: a display math block's source range now ends on its closing `$$` line
   instead of the line before it.

@@ -29,6 +29,18 @@ and width can be combined freely. These are configurations of the pinned C
 library, not claims of complete CommonMark or GFM specification conformance;
 there is no Jekyll or GitHub.com profile.
 
+## Parse profiles
+
+`MarkdownParseProfile` bundles a configuration with the math settings into one
+comparable value. `MarkdownParseProfile.viewMarkdownV1` is the ViewMarkdown 1.0
+parse: tables, strikethrough, autolinks, task lists, footnotes, source
+positions, `$` math including decoded table cells, and per-formula recovery.
+`profile.parse(_:)` runs it; `profile.identity` is a stable string of the AST
+revision, the pinned cmark revision, the extension and option bits and the math
+settings, suitable as part of a cache key. Render-only settings such as
+`tagFilter` are left to the renderer, and resource limits are not part of the
+identity because they only decide whether a parse succeeds.
+
 ## Verification
 
 CI compares the CLI with an independently built pinned C executable for all six
