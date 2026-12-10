@@ -323,7 +323,7 @@ public struct MarkdownEngine: Sendable {
         try withParsedRoot(source) { _, root, _, _ in
             let tree = try copyMarkdownTree(
                 root, includeSourcePositions: configuration.options.contains(.sourcePositions),
-                limits: configuration.limits)
+                limits: configuration.limits, source: source)
             return MarkdownDocument(source: source, configuration: configuration, root: tree)
         }
     }
@@ -347,7 +347,7 @@ public struct MarkdownEngine: Sendable {
             var copied = 0
             let tree = try copyMarkdownTree(
                 root, includeSourcePositions: configuration.options.contains(.sourcePositions),
-                limits: configuration.limits
+                limits: configuration.limits, source: source
             ) { node in
                 var index = 0
                 guard swiftgfm_math_node_index(context, node, &index) != 0 else { return nil }

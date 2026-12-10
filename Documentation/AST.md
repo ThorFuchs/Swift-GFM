@@ -83,6 +83,31 @@ synthetic nodes, and zero or unusual coordinates require care. The package
 does not claim ranges are lossless source slices or independently correct for
 all inputs.
 
+### Block byte ranges
+
+With `.sourcePositions`, every block node (`MarkdownNodeKind.isBlock`) also
+has `byteRange`: a half-open range of UTF-8 offsets into `document.source`
+that slices the original bytes exactly, including CRLF, lone CR, multibyte
+text, tabs and a byte order mark. `document.bytes(in:)` returns the slice and
+`document.lineIndex` converts between lines, columns and offsets.
+
+The range starts at the first syntax byte cmark reports for the block and ends
+after its last content byte. Trailing blank lines and the final line ending,
+which cmark folds into some containers (loose list items, setext headings,
+indented code), are excluded. Three adjustments are applied on top of the raw
+coordinates:
+
+- an indented code block starts at the beginning of its first line;
+- a footnote definition starts at its `[^label]:`, not at its content;
+- NUL bytes, which cmark reports as three-byte U+FFFD, are counted as one byte.
+
+Known limits: a paragraph that begins with link reference definitions includes
+those definitions, because cmark folds them into the paragraph; footnote
+definitions are children at the end of the document, not in source order; the
+document root covers the whole source. Inline nodes have no byte range in this
+version, because cmark's inline coordinates are unreliable on continuation
+lines.
+
 ## Concurrency and limits
 
 `MarkdownEngine`, `MarkdownDocument`, `MarkdownNode`, kinds and metadata are

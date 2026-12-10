@@ -134,12 +134,17 @@ struct MarkdownNodeRecord: Sendable {
     let range: MarkdownSourceRange?
     let children: [Int]
     let math: MarkdownMathOccurrence?
+    let byteRange: MarkdownByteRange?
 
-    init(kind: MarkdownNodeKind, range: MarkdownSourceRange?, children: [Int], math: MarkdownMathOccurrence? = nil) {
+    init(
+        kind: MarkdownNodeKind, range: MarkdownSourceRange?, children: [Int], math: MarkdownMathOccurrence? = nil,
+        byteRange: MarkdownByteRange? = nil
+    ) {
         self.kind = kind
         self.range = range
         self.children = children
         self.math = math
+        self.byteRange = byteRange
     }
 }
 
@@ -166,6 +171,14 @@ public struct MarkdownNode: Sendable {
     }
     /// The backend's source range, when requested and available.
     public var range: MarkdownSourceRange? { records[index].range }
+    /// Exact UTF-8 byte range of a block node in ``MarkdownDocument/source``.
+    ///
+    /// Available when `.sourcePositions` is enabled, for nodes whose
+    /// ``MarkdownNodeKind/isBlock`` is true and for recognized formulas. The
+    /// range starts at the block's first syntax byte reported by cmark and ends
+    /// after its last content byte; trailing blank lines and the final line
+    /// ending are excluded. Inline nodes report nil in this version.
+    public var byteRange: MarkdownByteRange? { records[index].byteRange }
     /// Child nodes in backend order. Access constructs an array of node values.
     public var children: [MarkdownNode] {
         records[index].children.map { MarkdownNode(records: records, index: $0) }
@@ -232,6 +245,8 @@ public struct MarkdownDocument: Sendable, Hashable {
     public let containsTablesWithoutMath: Bool
     /// Selected cell-math policy; excluded for ordinary parses.
     public let tableMathPolicy: MarkdownTableMathPolicy
+    /// Line structure of ``source`` for converting between lines, columns and bytes.
+    public let lineIndex: MarkdownLineIndex
 
     init(
         source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
@@ -244,6 +259,14 @@ public struct MarkdownDocument: Sendable, Hashable {
         self.mathRecognitionEnabled = mathRecognitionEnabled
         self.containsTablesWithoutMath = containsTablesWithoutMath
         self.tableMathPolicy = tableMathPolicy
+        self.lineIndex = MarkdownLineIndex(source)
+    }
+
+    /// The original UTF-8 bytes covered by a byte range, or nil when out of bounds.
+    public func bytes(in range: MarkdownByteRange) -> ArraySlice<UInt8>? {
+        let utf8 = source.utf8
+        guard range.upperBound <= utf8.count else { return nil }
+        return ArraySlice(utf8.dropFirst(range.lowerBound).prefix(range.count))
     }
 
     /// Walks in depth-first preorder. Children retain their backend order.

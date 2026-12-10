@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
+- Add exact UTF-8 block byte ranges: `MarkdownNode.byteRange`,
+  `MarkdownByteRange`, `MarkdownDocument.lineIndex`, `MarkdownDocument.bytes(in:)`,
+  `MarkdownLineIndex` and `MarkdownNodeKind.isBlock`. Available with
+  `.sourcePositions`; trailing blank lines are excluded. Additive; existing
+  `range` coordinates are unchanged.
+
 ## 1.2.0
 
 - Add opt-in typed mathematics to the AST via

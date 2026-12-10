@@ -7,15 +7,18 @@ private struct Frame {
     let kind: MarkdownNodeKind
     let range: MarkdownSourceRange?
     let math: MarkdownMathOccurrence?
+    let byteRange: MarkdownByteRange?
     var nextChild: OpaquePointer?
     var children: [Int] = []
 }
 
 func copyMarkdownTree(
-    _ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits,
+    _ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits, source: String,
     mathOccurrence: (OpaquePointer) throws -> MarkdownMathOccurrence? = { _ in nil }
 ) throws -> MarkdownNode {
     var nodeCount = 0
+    let lineIndex = includeSourcePositions ? MarkdownLineIndex(source) : nil
+    let bytes = includeSourcePositions ? Array(source.utf8) : []
     func frame(_ node: OpaquePointer, depth: Int) throws -> Frame {
         if let limit = limits.maximumASTDepth, depth > limit {
             throw MarkdownEngineError.resourceLimitExceeded(.astDepth, limit: limit, actual: depth)
@@ -37,9 +40,12 @@ func copyMarkdownTree(
         } else {
             kind = try nodeKind(node)
         }
-        return Frame(
-            kind: kind, range: includeSourcePositions ? sourceRange(node) : nil,
-            math: math, nextChild: child)
+        let range = includeSourcePositions ? sourceRange(node) : nil
+        var byteRange: MarkdownByteRange?
+        if let range, let lineIndex, kind.isBlock {
+            byteRange = lineIndex.blockByteRange(range, kind: kind, bytes: bytes, source: source)
+        }
+        return Frame(kind: kind, range: range, math: math, byteRange: byteRange, nextChild: child)
     }
     var stack = [try frame(root, depth: 1)]
     var records: [MarkdownNodeRecord] = []
@@ -54,7 +60,7 @@ func copyMarkdownTree(
             records.append(
                 MarkdownNodeRecord(
                     kind: completed.kind, range: completed.range, children: completed.children,
-                    math: completed.math))
+                    math: completed.math, byteRange: completed.byteRange))
             if stack.isEmpty { return MarkdownNode(records: records, index: nodeIndex) }
             stack[stack.count - 1].children.append(nodeIndex)
         }
