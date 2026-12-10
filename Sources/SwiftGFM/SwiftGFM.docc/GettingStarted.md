@@ -9,7 +9,7 @@ the `SwiftGFM` product:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.0.0")
+    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.3.0")
 ],
 targets: [
     .target(

@@ -44,7 +44,7 @@ read-only.
 
 ## Requirements and installation
 
-The current development candidate requires Swift tools 6.4 or newer (Swift 6 language mode). No explicit OS deployment minima are added by the package; effective deployment targets depend on the SDK and API availability. Published 1.1.0 retains its original Swift 6.0 tools requirement.
+SwiftGFM 1.2.0 and later require Swift tools 6.4 or newer (Swift 6 language mode); 1.1.0 and earlier support Swift 6.0. The package sets no OS deployment minimum; effective deployment targets depend on the SDK and API availability.
 
 | Platform | CI coverage |
 | --- | --- |
@@ -61,7 +61,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.0.0")
+    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.3.0")
 ],
 targets: [
     .target(
@@ -106,11 +106,12 @@ The default backend policy filters raw HTML and some unsafe links.
 sanitizer. See [security](Documentation/SECURITY-MODEL.md) for the host's
 responsibilities.
 
-For an explicitly selected profile that recognizes dollar-delimited mathematics
-and returns HTML and formula pieces for a separate renderer, see the
-[mathematics guide](Documentation/MATHEMATICS.md). This API requires SwiftGFM
-1.1.0 or newer. The profile has its own
-documented syntax and limitations; normal rendering is unchanged.
+Dollar-delimited mathematics is opt-in and never changes `render` or `parse`.
+`renderRecognizingMath` (1.1.0 and later) returns HTML and formula pieces for a
+separate renderer; `parseRecognizingMath` (1.2.0 and later) adds formula nodes
+to the AST. Table-cell math (1.2.0) and per-formula recovery for half-typed
+documents (1.3.0) are opt-in too. See the
+[mathematics guide](Documentation/MATHEMATICS.md) for the syntax and limits.
 
 Optional `MarkdownResourceLimits` can reject oversized UTF-8 input and bound
 the size or depth of the Swift AST projection. Defaults are unlimited. These
@@ -150,17 +151,24 @@ document.walk { node in
 ```
 
 The `Sendable` tree is a read-only projection of the configured cmark parse,
-not a Swift Markdown `Document` or a lossless source representation. Enable
-`.sourcePositions` to request backend coordinates. The package does not render
-or rewrite Swift ASTs. See the [AST guide](Documentation/AST.md) for ownership,
-visitor, source-range, and retention details.
+not a Swift Markdown `Document` or a lossless source representation. The
+package does not render or rewrite Swift ASTs.
+
+Enable `.sourcePositions` to request backend coordinates. Block nodes and
+formulas then also carry an exact UTF-8 `byteRange`; slice it with
+`document.bytes(in:)` and convert positions with `document.lineIndex`.
+Top-level `> [!NOTE]`-style block quotes expose `node.alert`.
+`MarkdownParseProfile` bundles parse and math settings with a stable
+`identity` for cache keys. See the [AST guide](Documentation/AST.md) for
+ownership, visitor, source and byte ranges, alerts and retention details.
 
 Nodes and documents are `Hashable` and compare structurally, so two parses of
 the same input with the same configuration are equal.
 
 ## Handle errors
 
-Every failure is a `MarkdownEngineError`. Compare its `code` and read the
+`render(_:as:)` and `parse(_:)` throw `MarkdownEngineError`; the math APIs can
+also throw `MarkdownMathError`. Compare an engine error's `code` and read the
 optional context:
 
 ```swift
@@ -200,11 +208,6 @@ round-trip differences. See
 [testing and verification](Documentation/TESTING.md) for the comparisons with
 the upstream C executable.
 
-The unreleased typed math AST additionally offers `parseRecognizingMath(_:)`
-with `MarkdownNode.semanticKind` and `math`, without HTML serialization.
-See the mathematics guide. Existing exhaustive `MarkdownNodeKind` switches
-remain source-compatible.
-
 ## Versioning and API stability
 
 SwiftGFM follows [Semantic Versioning](https://semver.org) from 1.0.0. The
@@ -216,9 +219,10 @@ and the development tools are not.
   `MarkdownWalkControl`. Exhaustive `switch` statements over these enums keep
   compiling within a major version.
 - **Minor versions** add API. This includes new `MarkdownEngineError.Code`
-  values, new `MarkdownResourceLimit` values, new `MarkdownOptions`, and new error context
-  properties, which are structs rather than enums for that reason; give
-  `switch` statements over them a `default` case. Updating the vendored
+  values, new `MarkdownResourceLimit` values, new `MarkdownOptions`, new
+  `MarkdownMathDiagnostic.Code` and `MarkdownAlert.Kind` values, and new error
+  context properties, which are structs rather than enums for that reason;
+  give `switch` statements over them a `default` case. Updating the vendored
   cmark-gfm revision is at least a minor version because rendered output can
   change. A backend update that requires new node kinds is a major version.
 - **Patch versions** fix bugs. A security fix, including an upstream cmark-gfm
@@ -243,7 +247,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md), [SUPPORT.md](SUPPORT.md), and the
 
 The [API reference and guides](https://thorfuchs.github.io/Swift-GFM/documentation/swiftgfm/) are published from `main`. The
 [documentation index](Documentation/README.md) covers the wrapper, AST,
-security, concurrency, testing, and upstream updates. Build the DocC archive
+mathematics, security, concurrency, resource limits, testing, benchmarks, and
+upstream updates. Build the DocC archive
 locally with `sh Tools/build-docc.sh`.
 
 SwiftGFM's original code is licensed under [Apache License 2.0](LICENSE). The

@@ -41,7 +41,7 @@ Python 3.
 
 ```sh
 swift test
-swift format lint --strict --recursive Sources/SwiftGFM Sources/swift-gfm Tests/SwiftGFMTests
+swift format lint --strict --recursive Sources/SwiftGFM Sources/swift-gfm Tests/SwiftGFMTests Tools/ASTParityProbe Benchmarks
 python3 -m unittest discover -s Tools -p 'test_*.py'
 python3 Tools/check_documentation_links.py
 python3 Tools/check_backend_revision.py

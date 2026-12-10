@@ -6,6 +6,10 @@ import SwiftGFM
 /// Deterministic corpora, so results are comparable between runs and machines.
 enum Corpus: String, CaseIterable {
     case prose, tables, math, code, mixed
+    /// Adversarial: thousands of inline formulas in one paragraph.
+    case dense
+    /// Adversarial: unclosed display openers, which trigger math recovery.
+    case broken
 
     func block(_ n: Int) -> String {
         switch self {
@@ -25,6 +29,10 @@ enum Corpus: String, CaseIterable {
         case .mixed:
             return [Corpus.prose, .tables, .math, .code][n % 4].block(n)
                 + (n % 7 == 0 ? "> [!NOTE]\n> Alert \(n)[^\(n)]\n\n[^\(n)]: Footnote.\n\n" : "")
+        case .dense:
+            return "$x_{\(n)}$ and "
+        case .broken:
+            return n % 50 == 0 ? "$$\n\\frac{a}{\(n)}\n\n" : Corpus.math.block(n)
         }
     }
 

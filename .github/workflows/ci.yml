@@ -36,7 +36,7 @@ jobs:
           swift --version | tee "$RUNNER_TEMP/swift-version.txt"
           grep -F 'Swift version 6.4.2 ' "$RUNNER_TEMP/swift-version.txt"
           python3 --version
-      - run: swift-format lint --strict --recursive Sources/SwiftGFM Sources/swift-gfm Tests/SwiftGFMTests Tools/ASTParityProbe
+      - run: swift-format lint --strict --recursive Sources/SwiftGFM Sources/swift-gfm Tests/SwiftGFMTests Tools/ASTParityProbe Benchmarks
       - run: swift test
       - name: Verify example HTML
         run: python3 Tools/render_examples.py --binary "$(swift build --show-bin-path)/swift-gfm" --check
@@ -48,6 +48,8 @@ jobs:
         run: swift test --sanitize=address --scratch-path "$RUNNER_TEMP/swift-gfm-asan"
       - run: sh Tools/build-docc.sh "$RUNNER_TEMP/swift-gfm-docc-build" "$RUNNER_TEMP/SwiftGFM.doccarchive"
       - run: python3 -m unittest discover -s Tools -p 'test_*.py'
+      - name: Build the benchmark package
+        run: swift build -c release --package-path Benchmarks
       - run: python3 Tools/check_documentation_links.py
       - run: python3 Tools/check_backend_revision.py
       - name: Verify C symbol namespace

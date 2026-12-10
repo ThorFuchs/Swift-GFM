@@ -7,7 +7,7 @@ for the exact jobs and toolchains.
 
 ## Toolchain and platform policy
 
-The development baseline is Swift tools 6.4 or newer, with Swift 6 language mode. CI pins Swift 6.4.2, Xcode 27.2 and the corresponding cross-compilation SDKs. Older compiler jobs are retired; architecture, format, sanitizer, upstream parity, namespace, documentation and platform build checks remain. There is no new explicit package deployment floor. SDK builds do not prove minimum-OS runtime compatibility. CodeQL manual tracing on Xcode 27.2 is a separate security gate: the previously used Xcode 26.6 configuration supported an older manifest. A successful scan is required before release; do not treat a tracing incompatibility as a pass.
+The development baseline is Swift tools 6.4 or newer, with Swift 6 language mode. CI pins Swift 6.4.2, Xcode 27.2 and the corresponding cross-compilation SDKs. Older compiler jobs are retired; architecture, format, sanitizer, upstream parity, namespace, documentation and platform build checks remain. There is no new explicit package deployment floor. SDK builds do not prove minimum-OS runtime compatibility. CodeQL manual tracing on Xcode 27.2 is a separate security gate. A successful scan is required before release; do not treat a tracing incompatibility as a pass.
 
 ## Everyday checks
 
@@ -16,7 +16,7 @@ These need only a Swift toolchain and Python 3 (standard library only):
 ```sh
 swift test
 swift test -c release
-swift format lint --strict --recursive Sources/SwiftGFM Sources/swift-gfm Tests/SwiftGFMTests
+swift format lint --strict --recursive Sources/SwiftGFM Sources/swift-gfm Tests/SwiftGFMTests Tools/ASTParityProbe Benchmarks
 python3 -m unittest discover -s Tools -p 'test_*.py'
 python3 Tools/check_documentation_links.py
 python3 Tools/check_backend_revision.py
@@ -24,7 +24,8 @@ python3 Tools/check_backend_revision.py
 
 `swift test` runs the pinned backend's bundled fixtures, the derived
 named-entity fixture, neutral regression cases, CommonMark round trips, AST,
-resource-limit, and concurrency tests. It needs no network access or reference
+byte-range, alert, parse-profile, mathematics (HTML stream, typed AST, table
+cells, recovery), resource-limit, and concurrency tests. It needs no network access or reference
 executable. Neutral-case comparisons with an independent C executable are
 explicitly skipped unless `SWIFTGFM_CMARK_REFERENCE` is set. See
 [bundled test coverage](BUNDLED-CMARK-QA.md) for the corpus, its explicit skips,
@@ -32,6 +33,9 @@ and the documented round-trip differences.
 
 The Python tests verify fixture and vendored-source hashes, license notices,
 the C symbol namespace mapping, and the tools themselves.
+
+Performance is measured separately with the benchmark package; see
+[BENCHMARKS.md](BENCHMARKS.md). CI builds it but does not time it.
 
 ## Sanitizers
 

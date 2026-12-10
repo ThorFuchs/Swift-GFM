@@ -66,7 +66,7 @@ the original `document.source` is a separate parse, not rendering the snapshot.
 
 ## Optional typed math semantics
 
-The unreleased `MarkdownEngine.parseRecognizingMath(_:)` API exposes math
+`MarkdownEngine.parseRecognizingMath(_:)` (1.2.0 and later) exposes math
 leaves through `MarkdownNode.semanticKind` and `MarkdownNode.math`.
 The existing `MarkdownNodeKind` catalogue is unchanged. See the
 [mathematics guide](MATHEMATICS.md) for the exact profile, fallback kind,
@@ -93,13 +93,18 @@ text, tabs and a byte order mark. `document.bytes(in:)` returns the slice and
 
 The range starts at the first syntax byte cmark reports for the block and ends
 after its last content byte. Trailing blank lines and the final line ending,
-which cmark folds into some containers (loose list items, setext headings,
-indented code), are excluded. Three adjustments are applied on top of the raw
+which cmark folds into some blocks (loose list items, setext headings,
+indented code), are excluded. These adjustments are applied on top of the raw
 coordinates:
 
-- an indented code block starts at the beginning of its first line;
+- a container (block quote, list, list item, footnote definition) ends with
+  its last child, so lines that are blank inside nested containers, such as a
+  lone `>`, are excluded;
+- an indented code block starts four columns before its content (after any
+  container prefix or list indentation) and ends with its last code line;
 - a footnote definition starts at its `[^label]:`, not at its content;
-- NUL bytes, which cmark reports as three-byte U+FFFD, are counted as one byte.
+- NUL bytes, which cmark reports as three-byte U+FFFD, are counted as one byte;
+- the empty document has the empty range `0..<0`.
 
 Known limits: a paragraph that begins with link reference definitions includes
 those definitions, because cmark folds them into the paragraph; footnote
@@ -110,10 +115,12 @@ continuation lines.
 
 Formulas from `parseRecognizingMath` are the exception. A display formula is a
 block and its range runs from the opening `$$` through the closing `$$`. An
-inline formula gets the range of its delimited spelling (`$x$`) when that
-spelling can be verified byte for byte in the source line it came from, inside
-its enclosing block; otherwise, and always for decoded table-cell formulas
-(`origin == .decodedTableCell`), `byteRange` is nil rather than a guess.
+inline formula gets the range of its delimited spelling (`$x$`): the line is
+counted from the end of its paragraph or heading, the position from the end of
+that line, and the result must match the captured spelling byte for byte.
+When it does not (for example a NUL in the formula's line), and always for
+decoded table-cell formulas (`origin == .decodedTableCell`), `byteRange` is nil
+rather than a guess.
 
 ### GitHub alerts
 
@@ -123,10 +130,11 @@ else on the line) has `alert`. Its `kind` stays `.blockQuote` and its first
 paragraph still holds the marker; `alert.markerInlineCount` says how many
 leading inline children to skip, and `alert.markerByteRange` locates `[!TYPE]`
 in the source. Alerts are recognized in every parse, with or without
-`.sourcePositions`. Escaped markers (`\[!NOTE]`), text after the marker and
-block quotes nested in lists or other quotes are ordinary block quotes. These
-rules follow GitHub's documented behaviour and are pinned in
-`MarkdownAlertTests`.
+`.sourcePositions`, and after a byte order mark. Escaped markers (`\[!NOTE]`),
+text after the marker and block quotes nested in lists or other quotes are
+ordinary block quotes; a marker without further content is still an alert.
+`render(_:as:)` outputs alerts as ordinary block quotes. These rules follow
+GitHub's documented behaviour and are pinned in `MarkdownAlertTests`.
 
 ## Concurrency and limits
 

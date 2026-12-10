@@ -134,6 +134,10 @@ let html = try MarkdownEngine().render("Hello, *world*!")
 > - And a list
 ````
 
+A top-level block quote whose first line is `[!NOTE]`, `[!TIP]`,
+`[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` renders as an ordinary block
+quote; the parsed tree identifies it through ``MarkdownNode/alert``.
+
 ## HTML and tag filtering
 
 Raw HTML is recognized by the parser, but the default HTML renderer omits raw

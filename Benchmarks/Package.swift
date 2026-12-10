@@ -8,11 +8,11 @@ import PackageDescription
 let package = Package(
     name: "SwiftGFMBenchmarks",
     platforms: [.macOS(.v14)],
-    dependencies: [.package(name: "swift-gfm", path: "..")],
+    dependencies: [.package(path: "..")],
     targets: [
         .executableTarget(
             name: "swift-gfm-benchmark",
-            dependencies: [.product(name: "SwiftGFM", package: "swift-gfm")]
+            dependencies: [.product(name: "SwiftGFM", package: "Swift-GFM")]
         )
     ],
     swiftLanguageModes: [.v6]

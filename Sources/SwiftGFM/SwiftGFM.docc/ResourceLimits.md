@@ -19,7 +19,10 @@ All limits default to `nil`, meaning unlimited, and must be nonnegative.
 UTF-8 bytes before cmark runs; it applies to both parsing and rendering.
 ``MarkdownResourceLimits/maximumASTNodes`` and
 ``MarkdownResourceLimits/maximumASTDepth`` apply only when copying an AST for
-``MarkdownEngine/parse(_:)``. The document root counts as one node at depth one.
+``MarkdownEngine/parse(_:)``, ``MarkdownEngine/parseRecognizingMath(_:)`` and
+``MarkdownParseProfile/parse(_:)``. The document root counts as one node at
+depth one. Math recovery with ``MarkdownMathRecovery/perFormula`` can run up to
+five backend parses of the same input.
 
 Errors identify the limit kind, configured value, and observed value through ``MarkdownEngineError/resourceLimit``, ``MarkdownEngineError/limit``, and ``MarkdownEngineError/value``.
 ``MarkdownEngineError/invalidResourceLimit(_:value:)`` reports negative
