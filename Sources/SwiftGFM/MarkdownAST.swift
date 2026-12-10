@@ -205,7 +205,7 @@ extension MarkdownNode: Hashable {
         while let (left, right) = pending.popLast() {
             let a = left.records[left.index]
             let b = right.records[right.index]
-            guard a.kind == b.kind, a.range == b.range, a.math == b.math,
+            guard a.kind == b.kind, a.range == b.range, a.byteRange == b.byteRange, a.math == b.math,
                 a.children.count == b.children.count
             else { return false }
             for (x, y) in zip(a.children, b.children) {
@@ -223,6 +223,7 @@ extension MarkdownNode: Hashable {
             let record = records[current]
             hasher.combine(record.kind)
             hasher.combine(record.range)
+            hasher.combine(record.byteRange)
             hasher.combine(record.math)
             hasher.combine(record.children.count)
             pending.append(contentsOf: record.children.reversed())
@@ -247,12 +248,16 @@ public struct MarkdownDocument: Sendable, Hashable {
     public let tableMathPolicy: MarkdownTableMathPolicy
     /// Line structure of ``source`` for converting between lines, columns and bytes.
     public let lineIndex: MarkdownLineIndex
+    /// Formulas that the math parser degraded to text under
+    /// ``MarkdownMathRecovery/perFormula``; empty for strict and ordinary parses.
+    public let mathDiagnostics: [MarkdownMathDiagnostic]
 
     init(
         source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
         mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false,
-        tableMathPolicy: MarkdownTableMathPolicy = .excluded
+        tableMathPolicy: MarkdownTableMathPolicy = .excluded, mathDiagnostics: [MarkdownMathDiagnostic] = []
     ) {
+        self.mathDiagnostics = mathDiagnostics
         self.source = source
         self.configuration = configuration
         self.root = root

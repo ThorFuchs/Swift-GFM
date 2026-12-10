@@ -80,9 +80,10 @@ the math-aware profile throws. The HTML math profile remains available.
   containing a closing `$$`, or a single line `$$expression$$`. The delimiter
   lines may have up to three leading spaces in the current Markdown container.
   The closing multiline line contains only the fence and whitespace. Lists and
-  block quotes must retain their own continuation prefixes. An unclosed display
-  block throws `MarkdownMathError.unclosedDisplay`; callers can fall back to
-  the original `render(_:)` output for the whole document.
+  block quotes must retain their own continuation prefixes. By default an
+  unclosed display block throws `MarkdownMathError.unclosedDisplay`; callers
+  can fall back to the original `render(_:)` output for the whole document, or
+  use per-formula recovery (below).
 - Code spans, fenced or indented code blocks, raw HTML tokens, image
   descriptions and GFM table cells do not recognize math. Link text and
   headings can contain inline math; link destinations and titles are not
@@ -107,3 +108,35 @@ complete sanitizer. A bounded scan prevents unbounded repeated delimiter
 search; exceeding the bound throws `MarkdownMathError.parserUnavailable`.
 The usual engine input limits apply. AST projection limits do not constrain
 rendering, and there is no hard memory or execution-time limit on cmark.
+
+## Per-formula recovery
+
+An editor sees half-typed documents all the time: one `$$` without its
+closing fence should not cost the whole document its formulas. Pass
+`recovery: .perFormula` to `parseRecognizingMath` or `renderRecognizingMath`:
+
+```swift
+let document = try engine.parseRecognizingMath(source, recovery: .perFormula)
+for diagnostic in document.mathDiagnostics {
+    // diagnostic.code == .unclosedDisplay, diagnostic.byteRange covers the `$$`
+}
+```
+
+- **Unclosed display math.** The opener lines are collected and the source is
+  parsed again with exactly those lines unable to open a display block. The
+  opener and the lines it would have swallowed become ordinary Markdown; every
+  other formula is kept. Disabling one opener can expose another (for example
+  `> $$` that was content of the swallowed block), so this repeats; after three
+  repeats, multi-line display math is switched off for the rest of that parse
+  and single-line `$$x$$` formulas still work. Each disabled opener is reported
+  once with the byte range of its `$$`. The extra parses happen only when an
+  opener is unclosed.
+- **NUL bytes** are accepted and reported once (`.nulInSource`, the first NUL).
+  cmark replaces them with U+FFFD, so a formula containing one keeps the
+  replaced spelling and has no verified byte range; block byte ranges stay
+  exact.
+
+`.strict` is the default and keeps the behaviour described above. Unsafe raw
+HTML, resource limits and internal stream errors throw in both modes. The
+diagnostic codes are stable strings, and new codes may be added in minor
+versions.

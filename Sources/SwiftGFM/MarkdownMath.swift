@@ -60,11 +60,14 @@ public struct MarkdownMathDocument: Sendable, Hashable {
     public let containsTablesWithoutMath: Bool
     /// Exact selected cell-math policy.
     public let tableMathPolicy: MarkdownTableMathPolicy
+    /// Formulas degraded to text under ``MarkdownMathRecovery/perFormula``.
+    public let mathDiagnostics: [MarkdownMathDiagnostic]
 
     init(
         parts: [MarkdownMathPart], containsTablesWithoutMath: Bool,
-        tableMathPolicy: MarkdownTableMathPolicy = .excluded
+        tableMathPolicy: MarkdownTableMathPolicy = .excluded, mathDiagnostics: [MarkdownMathDiagnostic] = []
     ) {
+        self.mathDiagnostics = mathDiagnostics
         self.parts = parts
         self.containsTablesWithoutMath = containsTablesWithoutMath
         self.tableMathPolicy = tableMathPolicy

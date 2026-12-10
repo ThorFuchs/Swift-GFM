@@ -216,6 +216,21 @@ extension MarkdownLineIndex {
     }
 }
 
+extension MarkdownLineIndex {
+    /// The `$$` of a display opener on a one-based line, or the line's content.
+    func openerRange(line: Int, bytes: [UInt8]) -> MarkdownByteRange? {
+        guard let start = lineStart(line), let end = lineContentEnd(line) else { return nil }
+        var offset = start
+        while offset + 1 < end {
+            if bytes[offset] == UInt8(ascii: "$"), bytes[offset + 1] == UInt8(ascii: "$") {
+                return MarkdownByteRange(lowerBound: offset, upperBound: offset + 2)
+            }
+            offset += 1
+        }
+        return MarkdownByteRange(lowerBound: start, upperBound: end)
+    }
+}
+
 extension MarkdownNodeKind {
     /// Whether the node is a block-level container or leaf rather than inline content.
     public var isBlock: Bool {

@@ -22,6 +22,8 @@ typedef struct {
   int chunk_line;
   int chunk_column;
   int chunk_line_length;
+  /* Display only: one-based input line of the opening fence. */
+  size_t opener_line;
 } math_item;
 
 typedef struct swiftgfm_math_context {
@@ -37,7 +39,32 @@ typedef struct swiftgfm_math_context {
   int failed;
   int contains_table;
   int allow_table_cells;
+  /* Recovery mode: an unclosed display opener is collected instead of
+     failing the parse. Opener lines listed in disabled never open a display
+     block; unclosed collects the opener lines this parse left open. */
+  int tolerant;
+  int no_multiline_display;
+  size_t line_number;
+  size_t *disabled;
+  size_t disabled_count;
+  size_t *unclosed;
+  size_t unclosed_count;
+  size_t unclosed_capacity;
 } swiftgfm_math_context;
+
+static int append_line(size_t **lines, size_t *count, size_t *capacity, size_t line) {
+  cmark_mem *mem = cmark_get_default_mem_allocator();
+  if (*count == *capacity) {
+    size_t next_capacity = *capacity ? *capacity * 2 : 8;
+    if (next_capacity < *capacity || next_capacity > SIZE_MAX / sizeof(size_t)) return 0;
+    size_t *next = mem->realloc(*lines, next_capacity * sizeof(size_t));
+    if (!next) return 0;
+    *lines = next;
+    *capacity = next_capacity;
+  }
+  (*lines)[(*count)++] = line;
+  return 1;
+}
 
 static int ascii_space(unsigned char c) {
   return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
@@ -135,6 +162,9 @@ static cmark_node *math_open(cmark_syntax_extension *ext, int indented, cmark_pa
   swiftgfm_math_context *ctx = cmark_syntax_extension_get_private(ext);
   int first = cmark_parser_get_first_nonspace(parser);
   if (ctx->failed || indented || first + 2 > len || input[first] != '$' || input[first + 1] != '$') return NULL;
+  if (ctx->no_multiline_display && fence_line(input, len, first)) return NULL;
+  for (size_t d = 0; d < ctx->disabled_count; d++)
+    if (ctx->disabled[d] == ctx->line_number) return NULL;
   int fence = fence_line(input, len, first);
   size_t last = ctx->line_content;
   while (last > (size_t)first && (ctx->line[last - 1] == ' ' || ctx->line[last - 1] == '\t')) last--;
@@ -150,6 +180,7 @@ static cmark_node *math_open(cmark_syntax_extension *ext, int indented, cmark_pa
   cmark_node *node = cmark_parser_add_child(parser, parent, CMARK_NODE_CUSTOM_BLOCK, first + 1);
   math_item *item = make_item(parser->mem, 1);
   if (!node || !item) { if (item) free_item(parser->mem, item); ctx->failed = 1; return NULL; }
+  item->opener_line = ctx->line_number;
   if (oneline) {
     cmark_strbuf_put(&item->tex, ctx->line + first + 2, (bufsize_t)(last - (size_t)first - 4));
     cmark_strbuf_put(&item->original, ctx->line + first, (bufsize_t)(last - (size_t)first));
@@ -219,6 +250,7 @@ cmark_node *swiftgfm_math_parse(swiftgfm_math_context *ctx, cmark_parser *parser
     ctx->line = (const unsigned char *)input + pos;
     ctx->line_content = end - pos;
     ctx->line_length = next - pos;
+    ctx->line_number++;
     cmark_parser_feed(parser, input + pos, next - pos);
     pos = next;
   }
@@ -242,7 +274,14 @@ int swiftgfm_math_prepare(swiftgfm_math_context *ctx, cmark_node *root, const ch
     if (name && strcmp(name, "table") == 0) ctx->contains_table = 1;
     if ((type != CMARK_NODE_CUSTOM_INLINE && type != CMARK_NODE_CUSTOM_BLOCK) || !cmark_node_get_user_data(node)) continue;
     math_item *item = cmark_node_get_user_data(node);
-    if (!item->closed) { ctx->failed = 2; break; }
+    if (!item->closed) {
+      if (!ctx->tolerant) { ctx->failed = 2; break; }
+      if (!append_line(&ctx->unclosed, &ctx->unclosed_count, &ctx->unclosed_capacity, item->opener_line)) {
+        ctx->failed = 1; break;
+      }
+      continue;
+    }
+    /* Defensive: math_inline already refuses to match inside image text. */
     if (image_depth) { ctx->failed = 3; break; }
     if (ctx->count == ctx->capacity) {
       size_t capacity = ctx->capacity ? ctx->capacity * 2 : 16;
@@ -264,7 +303,8 @@ int swiftgfm_math_prepare(swiftgfm_math_context *ctx, cmark_node *root, const ch
     ctx->count++;
   }
   cmark_iter_free(iter);
-  return ctx->failed;
+  if (ctx->failed) return ctx->failed;
+  return ctx->unclosed_count ? 2 : 0;
 }
 /* Called only while the validated root and context are alive under the
    Swift engine lock. Only the current extension's collected math items are
@@ -285,6 +325,14 @@ const char *swiftgfm_math_tex(swiftgfm_math_context *ctx, size_t i) { return (ch
 const char *swiftgfm_math_original(swiftgfm_math_context *ctx, size_t i) { return (char *)cmark_strbuf_cstr(&ctx->items[i]->original); }
 int swiftgfm_math_display(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->display; }
 int swiftgfm_math_is_table_cell(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->table_cell; }
+void swiftgfm_math_set_tolerant(swiftgfm_math_context *ctx) { ctx->tolerant = 1; }
+int swiftgfm_math_disable_opener(swiftgfm_math_context *ctx, size_t line) {
+  size_t capacity = ctx->disabled_count;
+  return append_line(&ctx->disabled, &ctx->disabled_count, &capacity, line);
+}
+void swiftgfm_math_disable_multiline_display(swiftgfm_math_context *ctx) { ctx->no_multiline_display = 1; }
+size_t swiftgfm_math_unclosed_count(swiftgfm_math_context *ctx) { return ctx->unclosed_count; }
+size_t swiftgfm_math_unclosed_line(swiftgfm_math_context *ctx, size_t i) { return ctx->unclosed[i]; }
 int swiftgfm_math_inline_location(swiftgfm_math_context *ctx, size_t i, int *line, int *column, int *line_length) {
   math_item *item = ctx->items[i];
   if (!item->has_location) return 0;
@@ -297,6 +345,8 @@ void swiftgfm_math_free(swiftgfm_math_context *ctx) {
   cmark_mem *mem = cmark_get_default_mem_allocator();
   if (!ctx) return;
   mem->free(ctx->items);
+  mem->free(ctx->disabled);
+  mem->free(ctx->unclosed);
   cmark_syntax_extension_free(mem, ctx->extension);
   mem->free(ctx);
 }

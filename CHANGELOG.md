@@ -14,6 +14,14 @@ All notable changes to this project are documented here. The project follows
 - Math AST nodes carry byte ranges too: display formulas cover both fences,
   inline formulas their verified `$…$` spelling; decoded table-cell formulas
   have none.
+- Add per-formula math recovery: `MarkdownMathRecovery` (`.strict`,
+  `.perFormula`), `MarkdownMathDiagnostic` and `mathDiagnostics` on
+  `MarkdownDocument` and `MarkdownMathDocument`, through new
+  `parseRecognizingMath(_:tableCells:recovery:)` and
+  `renderRecognizingMath(_:tableCells:recovery:)` overloads. An unclosed `$$`
+  or a NUL byte no longer has to fail the whole document. Existing calls keep
+  the strict behaviour.
+- Node equality and hashing now include `byteRange`.
 - Fix: a display math block's source range now ends on its closing `$$` line
   instead of the line before it.
 
