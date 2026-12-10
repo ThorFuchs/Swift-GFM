@@ -79,8 +79,10 @@ public enum MarkdownMathError: Error, Sendable, Equatable {
     /// Unsafe raw HTML is incompatible with guaranteed HTML-text insertion positions.
     case unsafeHTML
     /// NUL is normalized by cmark before callbacks, so original bytes cannot be promised.
+    /// Thrown only under ``MarkdownMathRecovery/strict``.
     case nulInSource
     /// An opening display fence had no closing fence in its Markdown container.
+    /// Thrown only under ``MarkdownMathRecovery/strict``.
     case unclosedDisplay
     /// The math parser could not safely complete or exceeded its scanning budget.
     case parserUnavailable

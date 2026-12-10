@@ -176,10 +176,12 @@ public struct MarkdownNode: Sendable {
     /// Exact UTF-8 byte range of a block node in ``MarkdownDocument/source``.
     ///
     /// Available when `.sourcePositions` is enabled, for nodes whose
-    /// ``MarkdownNodeKind/isBlock`` is true and for recognized formulas. The
-    /// range starts at the block's first syntax byte reported by cmark and ends
-    /// after its last content byte; trailing blank lines and the final line
-    /// ending are excluded. Inline nodes report nil in this version.
+    /// ``MarkdownNodeKind/isBlock`` is true and for recognized formulas. A
+    /// block's range starts at its first syntax byte and ends after its last
+    /// content byte; trailing blank lines and the final line ending are
+    /// excluded. An inline formula's range covers its delimited spelling when
+    /// that spelling is verified in the source. Other inline nodes, decoded
+    /// table-cell formulas and unverifiable formulas report nil.
     public var byteRange: MarkdownByteRange? { records[index].byteRange }
     /// The GitHub alert this block quote represents, such as `> [!NOTE]`.
     ///
@@ -207,7 +209,8 @@ public struct MarkdownNode: Sendable {
 /// and complete subtrees are equal, even if they come from different parses.
 /// Comparison and hashing visit the whole subtree iteratively.
 extension MarkdownNode: Hashable {
-    /// Returns whether two nodes have equal kinds, ranges, and subtrees.
+    /// Returns whether two nodes have equal kinds, source and byte ranges,
+    /// math payloads, alerts, and subtrees.
     public static func == (lhs: MarkdownNode, rhs: MarkdownNode) -> Bool {
         var pending = [(lhs, rhs)]
         while let (left, right) = pending.popLast() {
@@ -225,7 +228,7 @@ extension MarkdownNode: Hashable {
         return true
     }
 
-    /// Hashes the node's kind, range, and complete subtree.
+    /// Hashes the node's kind, ranges, math payload, alert, and complete subtree.
     public func hash(into hasher: inout Hasher) {
         var pending = [index]
         while let current = pending.popLast() {
@@ -263,7 +266,7 @@ public struct MarkdownDocument: Sendable, Hashable {
     public let mathDiagnostics: [MarkdownMathDiagnostic]
 
     init(
-        source: String, configuration: MarkdownConfiguration, root: MarkdownNode,
+        source: String, configuration: MarkdownConfiguration, root: MarkdownNode, lineIndex: MarkdownLineIndex,
         mathRecognitionEnabled: Bool = false, containsTablesWithoutMath: Bool = false,
         tableMathPolicy: MarkdownTableMathPolicy = .excluded, mathDiagnostics: [MarkdownMathDiagnostic] = []
     ) {
@@ -274,7 +277,7 @@ public struct MarkdownDocument: Sendable, Hashable {
         self.mathRecognitionEnabled = mathRecognitionEnabled
         self.containsTablesWithoutMath = containsTablesWithoutMath
         self.tableMathPolicy = tableMathPolicy
-        self.lineIndex = MarkdownLineIndex(source)
+        self.lineIndex = lineIndex
     }
 
     /// The original UTF-8 bytes covered by a byte range, or nil when out of bounds.

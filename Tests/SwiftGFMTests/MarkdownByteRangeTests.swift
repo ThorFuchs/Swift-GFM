@@ -174,3 +174,51 @@ private func mathSlices(_ source: String, tableCells: MarkdownTableMathPolicy = 
     // Cell spelling is decoded by the table extension, so no source bytes are promised.
     #expect(try mathSlices("| a |\n| - |\n| $x$ |\n", tableCells: .decodedCellContent) == [nil])
 }
+
+@Test func inlineMathIsAnchoredAfterReferenceDefinitions() throws {
+    // The definition's title also spells `$x$`; the formula is on line 2.
+    let source = "[a]: /u \"$x$\"\n$x$ b\n"
+    let document = try MarkdownEngine(configuration: positions).parseRecognizingMath(source)
+    var ranges: [MarkdownByteRange?] = []
+    document.walk { node in
+        if node.math != nil { ranges.append(node.byteRange) }
+        return .visitChildren
+    }
+    #expect(ranges == [MarkdownByteRange(lowerBound: 14, upperBound: 17)])
+    #expect(try mathSlices("[a]: /u\nfoo $x$ bar\n") == ["$x$"])
+}
+
+@Test func inlineMathRangesSurviveTrimmedLinesAndRepeats() throws {
+    #expect(try mathSlices("x\n$a$ $a$ \n") == ["$a$", "$a$"])
+    #expect(try mathSlices("# $a$ $a$ #\n") == ["$a$", "$a$"])
+    #expect(try mathSlices("x\n`$a$` $a$ \n") == ["$a$"])
+    #expect(try mathSlices("Title $t$ $t$\n===\n") == ["$t$", "$t$"])
+    #expect(try mathSlices("> a\nlazy $l$\n") == ["$l$"])
+}
+
+@Test func containerRangesEndWithTheirLastChild() throws {
+    #expect(try blockSlices("> - a\n>\n").dropFirst() == ["> - a", "- a", "- a", "a"])
+    #expect(try blockSlices("> - a\n>\n>\n> - b\n").dropFirst(3).first == "- a")
+    #expect(try blockSlices(">     code\n>\n>     more\n>\n").dropFirst(2).first == "    code\n>\n>     more")
+}
+
+@Test func indentedCodeStartsFourColumnsBeforeItsContent() throws {
+    #expect(try blockSlices("- a\n\n      code\n").last == "    code")
+    #expect(try blockSlices(">     code\n").last == "    code")
+    #expect(try blockSlices("\tcode\n").last == "\tcode")
+    #expect(try blockSlices("    a\n\n\n    b\n\n\nnext\n").dropFirst().first == "    a\n\n\n    b")
+}
+
+@Test func emptyDocumentHasAnEmptyRange() throws {
+    let document = try MarkdownEngine(configuration: positions).parse("")
+    #expect(document.root.byteRange == MarkdownByteRange(lowerBound: 0, upperBound: 0))
+}
+
+@Test func nulOffsetsAreIndexedOnce() throws {
+    let index = MarkdownLineIndex("a\u{0}b\n\u{0}\u{0}c")
+    // cmark sees "a\u{FFFD}b": column 5 is "b".
+    #expect(index.byteOffset(line: 1, column: 5) == 2)
+    #expect(index.byteOffset(line: 2, column: 7) == 6)
+    #expect(index.byteOffset(line: 2, column: 1) == 4)
+    #expect(try blockSlices("a\u{0}b\n\nc\u{0}\n").dropFirst() == ["a\u{0}b", "c\u{0}"])
+}

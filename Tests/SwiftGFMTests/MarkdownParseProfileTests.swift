@@ -23,7 +23,7 @@ import Testing
 
 @Test func profileIdentityNamesEveryTreeDeterminingSetting() {
     let profile = MarkdownParseProfile.viewMarkdownV1
-    #expect(profile.identity.hasPrefix("swiftgfm-ast2-cmark27d942c8b0a6-"))
+    #expect(profile.identity.hasPrefix("swiftgfm-ast1-cmark27d942c8b0a6-"))
     #expect(profile.identity.hasSuffix("-math-cells-recover"))
     var strict = profile
     strict.mathRecovery = .strict
@@ -35,6 +35,10 @@ import Testing
     #expect(Set(identities).count == 3)
     #expect(limited.identity == profile.identity)
     #expect(!profile.configuration.extensions.contains(.tagFilter))
+    var rendering = profile
+    rendering.configuration.extensions.insert(.tagFilter)
+    rendering.configuration.options.formUnion([.hardBreaks, .githubPreLanguage, .allowUnsafeHTML])
+    #expect(rendering.identity == profile.identity)
 }
 
 @Test func profileWithoutMathMatchesThePlainParse() throws {

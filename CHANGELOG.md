@@ -19,8 +19,9 @@ All notable changes to this project are documented here. The project follows
   `MarkdownDocument` and `MarkdownMathDocument`, through new
   `parseRecognizingMath(_:tableCells:recovery:)` and
   `renderRecognizingMath(_:tableCells:recovery:)` overloads. An unclosed `$$`
-  or a NUL byte no longer has to fail the whole document. Existing calls keep
-  the strict behaviour.
+  or a NUL byte no longer has to fail the whole document; formulas before a
+  long chain of unclosed openers are kept. Existing calls keep the strict
+  behaviour.
 - Recognize GitHub alerts on top-level block quotes: `MarkdownNode.alert`,
   `MarkdownAlert` and `MarkdownAlert.Kind`. Node kinds are unchanged.
 - Add `MarkdownParseProfile` with `viewMarkdownV1`, `parse(_:)` and a stable
@@ -30,6 +31,10 @@ All notable changes to this project are documented here. The project follows
 - Node equality and hashing now include `byteRange` and `alert`.
 - Fix: a display math block's source range now ends on its closing `$$` line
   instead of the line before it.
+- Fix: a list containing display math is no longer rendered and parsed as a
+  loose list when no blank line separates its items. cmark treated the rest of
+  each formula's line as blank; formulas now get the exemption that fenced code
+  has.
 
 ## 1.2.0
 

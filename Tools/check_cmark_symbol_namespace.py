@@ -11,7 +11,7 @@ BRIDGE_SYMBOLS = {"swiftgfm_bridge_node_get_type", "swiftgfm_bridge_node_get_lis
 BRIDGE_SYMBOLS |= {"swiftgfm_math_" + suffix for suffix in (
     "new", "attach", "parse", "prepare", "node_index", "count", "contains_table", "tex", "original", "display", "free",
     "enable_table_cells", "is_table_cell", "inline_location",
-    "set_tolerant", "disable_opener", "disable_multiline_display", "unclosed_count", "unclosed_line")}
+    "set_tolerant", "disable_opener", "disable_fences_from", "unclosed_count", "unclosed_line")}
 
 def names():
     manifest = (ROOT / "Package.swift").read_text()

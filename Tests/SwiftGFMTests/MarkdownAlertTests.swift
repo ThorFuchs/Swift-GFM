@@ -57,3 +57,8 @@ private func alerts(_ source: String, positions: Bool = true) throws -> [Markdow
         .parseRecognizingMath("> [!NOTE]\n> $x$\n")
     #expect(document.root.children.first?.alert?.kind == .note)
 }
+
+@Test func alertAfterByteOrderMark() throws {
+    #expect(try alerts("\u{FEFF}> [!NOTE]\n> x\n").map { $0?.markerByteRange.lowerBound } == [5])
+    #expect(try alerts("\u{FEFF}> [!NOTE]\n> x\n", positions: false).map { $0?.kind } == [.note])
+}

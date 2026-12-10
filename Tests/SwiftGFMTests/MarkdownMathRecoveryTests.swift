@@ -68,7 +68,8 @@ private func opener(_ document: MarkdownDocument, _ index: Int = 0) -> String? {
     for depth in 1...8 { source += String(repeating: "> ", count: depth) + "$$\n" }
     let document = try engine.parseRecognizingMath(source + "$$x$$\n", recovery: .perFormula)
     #expect(formulas(document) == ["$$x$$"])
-    #expect(document.mathDiagnostics.allSatisfy { $0.code == .unclosedDisplay })
+    #expect(document.mathDiagnostics.allSatisfy { $0.code == .unclosedDisplay || $0.code == .multilineDisplayStopped })
+    #expect(document.mathDiagnostics.filter { $0.code == .multilineDisplayStopped }.count == 1)
     #expect(!document.mathDiagnostics.isEmpty)
 }
 
@@ -94,4 +95,22 @@ private func opener(_ document: MarkdownDocument, _ index: Int = 0) -> String? {
 @Test func cleanDocumentsHaveNoDiagnostics() throws {
     #expect(try engine.parseRecognizingMath("$x$\n\n$$\ny\n$$\n", recovery: .perFormula).mathDiagnostics.isEmpty)
     #expect(try engine.parse("$$\n").mathDiagnostics.isEmpty)
+}
+
+@Test func deepCascadesKeepEarlierFormulasAndReportEveryOpener() throws {
+    let source = "$$\nok\n$$\n\n$$\n- $$\n  - $$\n    - $$\n      - $$\n        - $$\n          - $$\n"
+    let document = try engine.parseRecognizingMath(source, recovery: .perFormula)
+    #expect(formulas(document) == ["$$\nok\n$$"])
+    // Three passes disable the openers on lines 5-7; the fourth stops
+    // multi-line recognition from line 8, which covers lines 9-11 as well.
+    #expect(
+        document.mathDiagnostics.map(\.code) == [
+            .unclosedDisplay, .unclosedDisplay, .unclosedDisplay, .multilineDisplayStopped,
+        ])
+    #expect(document.mathDiagnostics.map { $0.byteRange?.lowerBound } == [10, 15, 22, 31])
+}
+
+@Test func diagnosticsAreInDocumentOrder() throws {
+    let document = try engine.parseRecognizingMath("$$\na\n\nb\u{0}\n", recovery: .perFormula)
+    #expect(document.mathDiagnostics.map(\.code) == [.unclosedDisplay, .nulInSource])
 }

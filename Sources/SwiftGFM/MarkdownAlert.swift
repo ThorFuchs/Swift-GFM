@@ -71,6 +71,8 @@ func recognizeAlert(
     // The AST cannot tell `\[!NOTE]` from `[!NOTE]`; the source line can.
     guard let start = lines.lineStart(startLine), let end = lines.lineContentEnd(startLine) else { return nil }
     var offset = start
+    // A byte order mark precedes the first line's content.
+    if startLine == 1, end - offset >= 3, bytes[offset..<offset + 3].elementsEqual([0xEF, 0xBB, 0xBF]) { offset += 3 }
     func skipSpaces(_ limit: Int) {
         var skipped = 0
         while skipped < limit, offset < end, bytes[offset] == UInt8(ascii: " ") {

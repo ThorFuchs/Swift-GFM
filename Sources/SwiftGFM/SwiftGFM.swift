@@ -321,10 +321,11 @@ public struct MarkdownEngine: Sendable {
     /// - Throws: ``MarkdownEngineError`` if configuration, parsing, or projection fails.
     public func parse(_ source: String) throws -> MarkdownDocument {
         try withParsedRoot(source) { _, root, _, _ in
+            let text = MarkdownSourceText(source)
             let tree = try copyMarkdownTree(
                 root, includeSourcePositions: configuration.options.contains(.sourcePositions),
-                limits: configuration.limits, source: source)
-            return MarkdownDocument(source: source, configuration: configuration, root: tree)
+                limits: configuration.limits, text: text)
+            return MarkdownDocument(source: source, configuration: configuration, root: tree, lineIndex: text.lines)
         }
     }
 
@@ -334,7 +335,9 @@ public struct MarkdownEngine: Sendable {
     /// ordinary backend kinds. The original document source is retained.
     /// Input, AST node and AST depth limits apply. Math-specific error and
     /// delimiter rules match the HTML math profile. Source positions remain
-    /// raw backend coordinates and may be absent for synthetic math nodes.
+    /// raw backend coordinates and may be absent for synthetic math nodes;
+    /// with `.sourcePositions`, formulas have ``MarkdownNode/byteRange`` when
+    /// their spelling can be verified in the source.
     public func parseRecognizingMath(_ source: String) throws -> MarkdownDocument {
         try parseMath(source, tableCells: .excluded)
     }
@@ -343,11 +346,12 @@ public struct MarkdownEngine: Sendable {
         _ source: String, tableCells: MarkdownTableMathPolicy, recovery: MarkdownMathRecovery = .strict
     ) throws -> MarkdownDocument {
         try withMathRoot(source, tableCells: tableCells, recovery: recovery, nonce: nil) {
-            _, root, _, context, diagnostics in
+            _, root, _, context, sourceText, diagnostics in
+            let text = sourceText()
             var copied = 0
             let tree = try copyMarkdownTree(
                 root, includeSourcePositions: configuration.options.contains(.sourcePositions),
-                limits: configuration.limits, source: source
+                limits: configuration.limits, text: text
             ) { node in
                 var index = 0
                 guard swiftgfm_math_node_index(context, node, &index) != 0 else { return nil }
@@ -356,14 +360,16 @@ public struct MarkdownEngine: Sendable {
                 var line: Int32 = 0
                 var column: Int32 = 0
                 var length: Int32 = 0
+                var count: Int32 = 0
                 let location =
-                    swiftgfm_math_inline_location(context, index, &line, &column, &length) != 0
-                    ? MarkdownMathChunkLocation(line: Int(line), column: Int(column), lineLength: Int(length)) : nil
+                    swiftgfm_math_inline_location(context, index, &line, &column, &length, &count) != 0
+                    ? MarkdownMathChunkLocation(
+                        line: Int(line), column: Int(column), lineLength: Int(length), lineCount: Int(count)) : nil
                 return (try copyMathOccurrence(context, index: index), location)
             }
             guard copied == swiftgfm_math_count(context) else { throw MarkdownMathError.invalidDocumentStream }
             return MarkdownDocument(
-                source: source, configuration: configuration, root: tree,
+                source: source, configuration: configuration, root: tree, lineIndex: text.lines,
                 mathRecognitionEnabled: true,
                 containsTablesWithoutMath: tableCells == .excluded && swiftgfm_math_contains_table(context) != 0,
                 tableMathPolicy: tableCells, mathDiagnostics: diagnostics)
@@ -388,22 +394,33 @@ public struct MarkdownEngine: Sendable {
     /// Under per-formula recovery, unclosed `$$` openers are collected and the
     /// source is parsed again with those opener lines disabled, so they become
     /// ordinary Markdown. Disabling an opener can expose another one (a `$$`
-    /// line that was the swallowed block's content), so this repeats a bounded
-    /// number of times before multi-line display math is switched off.
+    /// line that was content of the swallowed block), so this repeats. After
+    /// three repeats, multi-line openers from the first still-unclosed one on
+    /// are not recognized; everything before it parses as before, so the next
+    /// pass is the last.
     private func withMathRoot<T>(
         _ source: String, tableCells: MarkdownTableMathPolicy, recovery: MarkdownMathRecovery, nonce: String?,
-        _ body: (OpaquePointer, OpaquePointer, Int32, OpaquePointer, [MarkdownMathDiagnostic]) throws -> T
+        _ body: (OpaquePointer, OpaquePointer, Int32, OpaquePointer, () -> MarkdownSourceText, [MarkdownMathDiagnostic])
+            throws -> T
     ) throws -> T {
-        let initial = try validateMathSource(source, recovery: recovery)
+        var diagnostics = try validateMathSource(source, recovery: recovery)
+        // Built on first use: the HTML stream needs it only for diagnostics.
+        var cachedText: MarkdownSourceText?
+        func text() -> MarkdownSourceText {
+            if let cachedText { return cachedText }
+            let text = MarkdownSourceText(source)
+            cachedText = text
+            return text
+        }
         var disabled: [Int] = []
-        var multilineDisplayOff = false
+        var stoppedAt: Int?
         var pass = 0
         while true {
             var unclosed: [Int] = []
             let configure: (OpaquePointer) throws -> Void = { context in
                 guard recovery.tolerant else { return }
                 swiftgfm_math_set_tolerant(context)
-                if multilineDisplayOff { swiftgfm_math_disable_multiline_display(context) }
+                if let stoppedAt { swiftgfm_math_disable_fences_from(context, stoppedAt) }
                 for line in disabled where swiftgfm_math_disable_opener(context, line) == 0 {
                     throw MarkdownMathError.parserUnavailable
                 }
@@ -414,31 +431,40 @@ public struct MarkdownEngine: Sendable {
                 let status =
                     nonce.map { $0.withCString { swiftgfm_math_prepare(context, root, $0) } }
                     ?? swiftgfm_math_prepare(context, root, nil)
-                if status == 2, recovery.tolerant, !multilineDisplayOff {
+                if status == 2, recovery.tolerant {
                     unclosed = (0..<swiftgfm_math_unclosed_count(context)).map {
                         swiftgfm_math_unclosed_line(context, $0)
                     }
                     return nil
                 }
                 try checkMathStatus(status)
-                var diagnostics = initial
-                if !disabled.isEmpty {
-                    let lines = MarkdownLineIndex(source)
-                    let bytes = Array(source.utf8)
-                    for line in disabled.sorted() {
-                        diagnostics.append(
-                            MarkdownMathDiagnostic(
-                                .unclosedDisplay, byteRange: lines.openerRange(line: line, bytes: bytes))
-                        )
-                    }
-                }
-                return try body(parser, root, flags, context, diagnostics)
+                return try body(parser, root, flags, context, text, diagnostics.sorted(by: Self.documentOrder))
             }
             if let result { return result }
-            disabled.append(contentsOf: unclosed)
             pass += 1
-            if pass > 3 { multilineDisplayOff = true }
+            if pass <= 3 {
+                disabled = (disabled + unclosed).sorted()
+                for line in unclosed { diagnostics.append(opener(.unclosedDisplay, line: line, in: text())) }
+            } else if let first = unclosed.min() {
+                // Lines from `first` on can no longer open a multi-line block,
+                // so a further unclosed opener can only lie before it.
+                stoppedAt = first
+                diagnostics.append(opener(.multilineDisplayStopped, line: first, in: text()))
+                for line in unclosed where line != first {
+                    diagnostics.append(opener(.unclosedDisplay, line: line, in: text()))
+                }
+            }
         }
+    }
+
+    private func opener(_ code: MarkdownMathDiagnostic.Code, line: Int, in text: MarkdownSourceText)
+        -> MarkdownMathDiagnostic
+    {
+        MarkdownMathDiagnostic(code, byteRange: text.lines.openerRange(line: line, bytes: text.bytes))
+    }
+
+    private static func documentOrder(_ a: MarkdownMathDiagnostic, _ b: MarkdownMathDiagnostic) -> Bool {
+        (a.byteRange?.lowerBound ?? Int.max) < (b.byteRange?.lowerBound ?? Int.max)
     }
 
     private func checkMathStatus(_ status: Int32) throws {
@@ -471,7 +497,7 @@ public struct MarkdownEngine: Sendable {
     ) throws -> MarkdownMathDocument {
         let nonce = UUID().uuidString.replacingOccurrences(of: "-", with: "")
         return try withMathRoot(source, tableCells: tableCells, recovery: recovery, nonce: nonce) {
-            parser, root, flags, context, diagnostics in
+            parser, root, flags, context, _, diagnostics in
             guard let raw = swiftgfm_cmark_render_html(root, flags, swiftgfm_cmark_parser_get_syntax_extensions(parser))
             else { throw MarkdownEngineError.renderFailed }
             defer { free(raw) }
