@@ -104,9 +104,16 @@ coordinates:
 Known limits: a paragraph that begins with link reference definitions includes
 those definitions, because cmark folds them into the paragraph; footnote
 definitions are children at the end of the document, not in source order; the
-document root covers the whole source. Inline nodes have no byte range in this
-version, because cmark's inline coordinates are unreliable on continuation
-lines.
+document root covers the whole source. Ordinary inline nodes have no byte
+range in this version, because cmark's inline coordinates are unreliable on
+continuation lines.
+
+Formulas from `parseRecognizingMath` are the exception. A display formula is a
+block and its range runs from the opening `$$` through the closing `$$`. An
+inline formula gets the range of its delimited spelling (`$x$`) when that
+spelling can be verified byte for byte in the source line it came from, inside
+its enclosing block; otherwise, and always for decoded table-cell formulas
+(`origin == .decodedTableCell`), `byteRange` is nil rather than a guess.
 
 ## Concurrency and limits
 

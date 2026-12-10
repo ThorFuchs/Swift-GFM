@@ -11,6 +11,11 @@ All notable changes to this project are documented here. The project follows
   `MarkdownLineIndex` and `MarkdownNodeKind.isBlock`. Available with
   `.sourcePositions`; trailing blank lines are excluded. Additive; existing
   `range` coordinates are unchanged.
+- Math AST nodes carry byte ranges too: display formulas cover both fences,
+  inline formulas their verified `$…$` spelling; decoded table-cell formulas
+  have none.
+- Fix: a display math block's source range now ends on its closing `$$` line
+  instead of the line before it.
 
 ## 1.2.0
 

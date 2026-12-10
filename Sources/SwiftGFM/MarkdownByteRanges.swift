@@ -168,6 +168,54 @@ public struct MarkdownLineIndex: Sendable, Hashable {
     }
 }
 
+/// Where cmark's inline parser found a formula inside its block's inline text.
+struct MarkdownMathChunkLocation: Sendable, Hashable {
+    let line: Int
+    let column: Int
+    let lineLength: Int
+}
+
+extension MarkdownLineIndex {
+    /// Recovers a single-line formula's source bytes from its inline-text location.
+    ///
+    /// The block's inline text omits container prefixes and indentation, so the
+    /// candidate offsets are checked against the captured spelling; an
+    /// unverifiable formula gets no range rather than a guessed one.
+    func inlineMathByteRange(
+        _ math: MarkdownMathOccurrence, location: MarkdownMathChunkLocation, in block: MarkdownByteRange,
+        bytes: [UInt8]
+    ) -> MarkdownByteRange? {
+        let spelling = Array(math.source.utf8)
+        guard !spelling.isEmpty, let firstLine = line(containing: block.lowerBound) else { return nil }
+        let sourceLine = firstLine + location.line
+        guard let lineStart = lineStart(sourceLine), let contentEnd = lineContentEnd(sourceLine) else { return nil }
+        func verified(_ offset: Int) -> MarkdownByteRange? {
+            guard offset >= max(lineStart, block.lowerBound),
+                offset + spelling.count <= min(contentEnd, block.upperBound),
+                bytes[offset..<offset + spelling.count].elementsEqual(spelling)
+            else { return nil }
+            return MarkdownByteRange(lowerBound: offset, upperBound: offset + spelling.count)
+        }
+        var candidates = [contentEnd - location.lineLength + location.column]
+        if location.line == 0 { candidates.insert(block.lowerBound + location.column, at: 0) }
+        for candidate in candidates {
+            if let range = verified(candidate) { return range }
+        }
+        // The inline text can differ from the source line at both ends (ATX
+        // closing sequences, stripped trailing spaces). Accept a unique match.
+        let lower = max(lineStart, block.lowerBound)
+        let upper = min(contentEnd, block.upperBound)
+        guard upper - lower >= spelling.count else { return nil }
+        var found: MarkdownByteRange?
+        for offset in lower...(upper - spelling.count) where bytes[offset] == spelling[0] {
+            guard let range = verified(offset) else { continue }
+            if found != nil { return nil }
+            found = range
+        }
+        return found
+    }
+}
+
 extension MarkdownNodeKind {
     /// Whether the node is a block-level container or leaf rather than inline content.
     public var isBlock: Bool {

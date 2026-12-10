@@ -16,6 +16,12 @@ typedef struct {
   int table_cell;
   int closed;
   size_t occurrence_index;
+  /* Inline only: location within the inline chunk, counted in chunk lines
+     (LF, CRLF or CR) and bytes, used to recover the source byte range. */
+  int has_location;
+  int chunk_line;
+  int chunk_column;
+  int chunk_line_length;
 } math_item;
 
 typedef struct swiftgfm_math_context {
@@ -84,6 +90,21 @@ static cmark_node *math_inline(cmark_syntax_extension *ext, cmark_parser *parser
       cmark_strbuf_put(&item->tex, chunk->data + start + 1, i - start - 1);
       cmark_strbuf_put(&item->original, chunk->data + start, i - start + 1);
       item->closed = 1;
+      {
+        int line = 0, line_start = 0;
+        for (int k = 0; k < start; k++) {
+          if (chunk->data[k] == '\n' || (chunk->data[k] == '\r' && (k + 1 >= chunk->len || chunk->data[k + 1] != '\n'))) {
+            line++;
+            line_start = k + 1;
+          }
+        }
+        int line_end = start;
+        while (line_end < chunk->len && chunk->data[line_end] != '\n' && chunk->data[line_end] != '\r') line_end++;
+        item->has_location = 1;
+        item->chunk_line = line;
+        item->chunk_column = start - line_start;
+        item->chunk_line_length = line_end - line_start;
+      }
       cmark_node_set_user_data(node, item);
       cmark_node_set_user_data_free_func(node, free_item);
       cmark_inline_parser_set_offset(inlines, i + 1);
@@ -160,7 +181,9 @@ static int math_continue(cmark_syntax_extension *ext, cmark_parser *parser,
     cmark_strbuf_put(&item->original, ctx->line + offset, (bufsize_t)(ctx->line_length - (size_t)offset));
   }
   consume_line(parser, input, len);
-  return !closed;
+  /* The closing fence belongs to this block: report the line as continued so
+     cmark's end position includes it. The next line ends the block above. */
+  return 1;
 }
 
 swiftgfm_math_context *swiftgfm_math_new(size_t source_size) {
@@ -262,6 +285,14 @@ const char *swiftgfm_math_tex(swiftgfm_math_context *ctx, size_t i) { return (ch
 const char *swiftgfm_math_original(swiftgfm_math_context *ctx, size_t i) { return (char *)cmark_strbuf_cstr(&ctx->items[i]->original); }
 int swiftgfm_math_display(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->display; }
 int swiftgfm_math_is_table_cell(swiftgfm_math_context *ctx, size_t i) { return ctx->items[i]->table_cell; }
+int swiftgfm_math_inline_location(swiftgfm_math_context *ctx, size_t i, int *line, int *column, int *line_length) {
+  math_item *item = ctx->items[i];
+  if (!item->has_location) return 0;
+  *line = item->chunk_line;
+  *column = item->chunk_column;
+  *line_length = item->chunk_line_length;
+  return 1;
+}
 void swiftgfm_math_free(swiftgfm_math_context *ctx) {
   cmark_mem *mem = cmark_get_default_mem_allocator();
   if (!ctx) return;

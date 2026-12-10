@@ -14,12 +14,12 @@ private struct Frame {
 
 func copyMarkdownTree(
     _ root: OpaquePointer, includeSourcePositions: Bool, limits: MarkdownResourceLimits, source: String,
-    mathOccurrence: (OpaquePointer) throws -> MarkdownMathOccurrence? = { _ in nil }
+    mathOccurrence: (OpaquePointer) throws -> (MarkdownMathOccurrence, MarkdownMathChunkLocation?)? = { _ in nil }
 ) throws -> MarkdownNode {
     var nodeCount = 0
     let lineIndex = includeSourcePositions ? MarkdownLineIndex(source) : nil
     let bytes = includeSourcePositions ? Array(source.utf8) : []
-    func frame(_ node: OpaquePointer, depth: Int) throws -> Frame {
+    func frame(_ node: OpaquePointer, depth: Int, enclosing: MarkdownByteRange?) throws -> Frame {
         if let limit = limits.maximumASTDepth, depth > limit {
             throw MarkdownEngineError.resourceLimitExceeded(.astDepth, limit: limit, actual: depth)
         }
@@ -27,7 +27,8 @@ func copyMarkdownTree(
         if let limit = limits.maximumASTNodes, nodeCount > limit {
             throw MarkdownEngineError.resourceLimitExceeded(.astNodes, limit: limit, actual: nodeCount)
         }
-        let math = try mathOccurrence(node)
+        let captured = try mathOccurrence(node)
+        let math = captured?.0
         let child = swiftgfm_cmark_node_first_child(node)
         let kind: MarkdownNodeKind
         if let math {
@@ -44,16 +45,21 @@ func copyMarkdownTree(
         var byteRange: MarkdownByteRange?
         if let range, let lineIndex, kind.isBlock {
             byteRange = lineIndex.blockByteRange(range, kind: kind, bytes: bytes, source: source)
+        } else if let lineIndex, let math, !math.displayMode, math.origin == .documentSource,
+            let location = captured?.1, let enclosing
+        {
+            byteRange = lineIndex.inlineMathByteRange(math, location: location, in: enclosing, bytes: bytes)
         }
         return Frame(kind: kind, range: range, math: math, byteRange: byteRange, nextChild: child)
     }
-    var stack = [try frame(root, depth: 1)]
+    var stack = [try frame(root, depth: 1, enclosing: nil)]
     var records: [MarkdownNodeRecord] = []
     while !stack.isEmpty {
         let index = stack.count - 1
         if let child = stack[index].nextChild {
             stack[index].nextChild = swiftgfm_cmark_node_next(child)
-            stack.append(try frame(child, depth: stack.count + 1))
+            let enclosing = stack.last { $0.byteRange != nil }?.byteRange
+            stack.append(try frame(child, depth: stack.count + 1, enclosing: enclosing))
         } else {
             let completed = stack.removeLast()
             let nodeIndex = records.count

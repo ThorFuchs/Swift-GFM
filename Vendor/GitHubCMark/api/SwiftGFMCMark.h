@@ -26,6 +26,7 @@ const char *swiftgfm_math_tex(swiftgfm_math_context *context, size_t index);
 const char *swiftgfm_math_original(swiftgfm_math_context *context, size_t index);
 int swiftgfm_math_display(swiftgfm_math_context *context, size_t index);
 int swiftgfm_math_is_table_cell(swiftgfm_math_context *context, size_t index);
+int swiftgfm_math_inline_location(swiftgfm_math_context *context, size_t index, int *line, int *column, int *line_length);
 void swiftgfm_math_free(swiftgfm_math_context *context);
 const char *swiftgfm_cmark_version_string(void);
 void swiftgfm_cmark_gfm_core_extensions_ensure_registered(void);

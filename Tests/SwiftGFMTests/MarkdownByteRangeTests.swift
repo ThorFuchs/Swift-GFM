@@ -141,3 +141,36 @@ private func blockSlices(_ source: String, _ configuration: MarkdownConfiguratio
     }
     check(document.root)
 }
+
+/// Every formula's byte slice (or nil) in document order.
+private func mathSlices(_ source: String, tableCells: MarkdownTableMathPolicy = .excluded) throws -> [String?] {
+    let document = try MarkdownEngine(configuration: positions).parseRecognizingMath(source, tableCells: tableCells)
+    var slices: [String?] = []
+    document.walk { node in
+        if node.math != nil {
+            slices.append(node.byteRange.flatMap { document.bytes(in: $0) }.map { String(decoding: $0, as: UTF8.self) })
+        }
+        return .visitChildren
+    }
+    return slices
+}
+
+@Test func displayMathRangeIncludesClosingFence() throws {
+    #expect(try mathSlices("a\n\n$$\nx^2\n$$\n\nb\n") == ["$$\nx^2\n$$"])
+    #expect(try mathSlices("> $$\n> y\n> $$\n") == ["$$\n> y\n> $$"])
+    #expect(try mathSlices("$$x$$\n\nb") == ["$$x$$"])
+}
+
+@Test func inlineMathRangesFollowContainersAndSkipCodeSpans() throws {
+    #expect(
+        try mathSlices("Text $a+b$ and `$c$` then $d$.\n> quote $q$\n- item $i$\n# Head $h$ #\n")
+            == ["$a+b$", "$d$", "$q$", "$i$", "$h$"])
+    #expect(try mathSlices("line one  \n  line $two$\n") == ["$two$"])
+    #expect(try mathSlices("Grüße $ä$\r\n> 🎉 $\\beta$\r\n") == ["$ä$", "$\\beta$"])
+    #expect(try mathSlices("- a\n\n  > b $x$ c $x$\n") == ["$x$", "$x$"])
+}
+
+@Test func tableCellMathHasNoByteRange() throws {
+    // Cell spelling is decoded by the table extension, so no source bytes are promised.
+    #expect(try mathSlices("| a |\n| - |\n| $x$ |\n", tableCells: .decodedCellContent) == [nil])
+}

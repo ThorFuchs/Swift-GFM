@@ -353,7 +353,13 @@ public struct MarkdownEngine: Sendable {
                 guard swiftgfm_math_node_index(context, node, &index) != 0 else { return nil }
                 guard index == copied else { throw MarkdownMathError.invalidDocumentStream }
                 copied += 1
-                return try copyMathOccurrence(context, index: index)
+                var line: Int32 = 0
+                var column: Int32 = 0
+                var length: Int32 = 0
+                let location =
+                    swiftgfm_math_inline_location(context, index, &line, &column, &length) != 0
+                    ? MarkdownMathChunkLocation(line: Int(line), column: Int(column), lineLength: Int(length)) : nil
+                return (try copyMathOccurrence(context, index: index), location)
             }
             guard copied == swiftgfm_math_count(context) else { throw MarkdownMathError.invalidDocumentStream }
             return MarkdownDocument(
