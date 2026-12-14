@@ -6,3 +6,7 @@ updates:
       interval: weekly
     commit-message:
       prefix: "CI"
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action*"
