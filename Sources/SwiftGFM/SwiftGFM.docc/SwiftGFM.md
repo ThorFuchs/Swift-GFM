@@ -57,6 +57,11 @@ let document = try engine.parse("# Hello *Swift*\n")
 - ``MarkdownTableAlignment``
 - ``MarkdownAlert``
 
+### Heading IDs
+
+- ``MarkdownHeadingIDStyle``
+- ``MarkdownHeadingIDGenerator``
+
 ### Source bytes
 
 - ``MarkdownByteRange``

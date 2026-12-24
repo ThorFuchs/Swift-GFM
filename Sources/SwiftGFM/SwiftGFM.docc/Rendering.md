@@ -35,6 +35,21 @@ extension bits and option bits outside ``MarkdownOptions/supported`` cause an er
 ``MarkdownOptions/allowUnsafeHTML`` changes cmark's HTML handling. See
 <doc:ConcurrencyAndSecurity> before rendering untrusted input.
 
+## Add heading IDs
+
+cmark-gfm's HTML has no heading IDs. To link to sections, generate them with a
+``MarkdownHeadingIDGenerator`` while you write headings from the syntax tree.
+Two styles are available: ``MarkdownHeadingIDStyle/github`` takes the
+heading's plain text, and ``MarkdownHeadingIDStyle/commonMarkGhPages`` takes
+its rendered inner HTML, as Jekyll's `CommonMarkGhPages` converter does. Use
+one generator per document, so repeated headings get `-1`, `-2` suffixes.
+
+```swift
+var ids = MarkdownHeadingIDGenerator(style: .github)
+let first = ids.id(for: "Getting started")   // "getting-started"
+let second = ids.id(for: "Getting started")  // "getting-started-1"
+```
+
 ## Handle errors
 
 ``MarkdownEngine/render(_:as:)`` and ``MarkdownEngine/parse(_:)`` throw

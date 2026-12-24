@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
+- Add heading IDs: `MarkdownHeadingIDStyle` (`.github` and
+  `.commonMarkGhPages`) and `MarkdownHeadingIDGenerator`, which adds `-1`,
+  `-2` suffixes per document. Pure functions over heading text or inner HTML,
+  checked against jekyll-commonmark-ghpages 0.5.1 and github-slugger 2.0.0. Additive; rendered
+  output is unchanged.
+
 ## 1.3.0
 
 - Add exact UTF-8 block byte ranges: `MarkdownNode.byteRange`,
