@@ -14,3 +14,8 @@ Creative Commons Attribution-ShareAlike 4.0 International. See
 Tests/SwiftGFMTests/Fixtures/cmark-gfm/LICENSE and
 Tests/SwiftGFMTests/Fixtures/cmark-gfm/README.md for their provenance and terms.
 They are not part of the SwiftGFM library or executable.
+
+The heading ID rules in Sources/SwiftGFM/MarkdownHeadingIDs.swift reimplement
+the behavior of jekyll-commonmark-ghpages 0.5.1 (Copyright (c) 2017 GitHub,
+Inc., MIT License) and of github-slugger 2.0.0 (Copyright (c) 2015, Dan Flettre, ISC License).
+No source code is copied.
