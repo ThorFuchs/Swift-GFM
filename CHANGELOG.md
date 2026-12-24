@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The project follows
 
 ## Unreleased
 
+## 1.4.0
+
 - Add heading IDs: `MarkdownHeadingIDStyle` (`.github` and
   `.commonMarkGhPages`) and `MarkdownHeadingIDGenerator`, which adds `-1`,
   `-2` suffixes per document. Pure functions over heading text or inner HTML,

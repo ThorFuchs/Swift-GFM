@@ -61,7 +61,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.3.0")
+    .package(url: "https://github.com/ThorFuchs/Swift-GFM.git", from: "1.4.0")
 ],
 targets: [
     .target(
@@ -112,6 +112,11 @@ separate renderer; `parseRecognizingMath` (1.2.0 and later) adds formula nodes
 to the AST. Table-cell math (1.2.0) and per-formula recovery for half-typed
 documents (1.3.0) are opt-in too. See the
 [mathematics guide](Documentation/MATHEMATICS.md) for the syntax and limits.
+
+cmark-gfm's HTML has no heading IDs. `MarkdownHeadingIDGenerator` (1.4.0 and
+later) produces them in the style of github.com or of Jekyll's
+`CommonMarkGhPages` converter, with `-1`, `-2` suffixes per document; see
+[rendering](Sources/SwiftGFM/SwiftGFM.docc/Rendering.md).
 
 Optional `MarkdownResourceLimits` can reject oversized UTF-8 input and bound
 the size or depth of the Swift AST projection. Defaults are unlimited. These
